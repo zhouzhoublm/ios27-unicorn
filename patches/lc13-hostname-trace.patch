@@ -1,0 +1,61 @@
+--- a/bsd/kern/kern_newsysctl.c
++++ b/bsd/kern/kern_newsysctl.c
+@@ -1746,4 +1746,7 @@
+ 	boolean_t unlocked_node_found = FALSE;
+ 	boolean_t namestring_started = FALSE;
++#if defined(PONG) && DEVELOPMENT
++	const char *hostname_stage = NULL;
++#endif
+ 
+ 	/* Get the read lock on the geometry */
+@@ -1851,4 +1854,10 @@
+ 
++#if defined(PONG) && DEVELOPMENT
++	if (!from_kernel && req->newptr && req->p && namelen == 2 &&
++	    name[0] == CTL_KERN && name[1] == KERN_HOSTNAME && proc_pid(req->p) == 1) {
++		hostname_stage = "oid";
++	}
++#endif
+ 	/* If writing isn't allowed */
+ 	if (req->newptr && (!(oid->oid_kind & CTLFLAG_WR) ||
+ 	    ((oid->oid_kind & CTLFLAG_SECURE) && securelevel > 0))) {
+@@ -1893,4 +1902,9 @@
+ 			if (!(oid->oid_kind & CTLFLAG_ANYBODY) &&
+ 			    (error = proc_suser(req->p))) {
++#if defined(PONG) && DEVELOPMENT
++				if (hostname_stage) {
++					hostname_stage = "suser";
++				}
++#endif
+ 				goto err;
+ 			}
+@@ -1937,4 +1951,9 @@
+ 		    req->newlen);
+ 		if (error) {
++#if defined(PONG) && DEVELOPMENT
++			if (hostname_stage) {
++				hostname_stage = "mac";
++			}
++#endif
+ 			goto dropref;
+ 		}
+@@ -1968,4 +1987,9 @@
+ 	}
+ 	error = i;
++#if defined(PONG) && DEVELOPMENT
++	if (hostname_stage) {
++		hostname_stage = "handler";
++	}
++#endif
+ 
+ 	if (unlocked_node_found) {
+@@ -2002,4 +2026,9 @@
+ err:
+ 	lck_rw_done(&sysctl_geometry_lock);
++#if defined(PONG) && DEVELOPMENT
++	if (hostname_stage && error) {
++		printf("PONG_HOSTNAME: pid=1 stage=%s errno=%d\n", hostname_stage, error);
++	}
++#endif
+ 	return error;
+ }

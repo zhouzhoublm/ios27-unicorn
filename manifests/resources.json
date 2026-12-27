@@ -1,0 +1,11 @@
+{
+  "framework": {"url":"https://github.com/UniXNU/UniXNU.git", "commit":"0fc0fc1f9ddd0fbd4787738afef38667df5e0a95"},
+  "firmware": [
+    {
+      "id":"24A446", "use":"iOS 27.0.1 系统输入，iPhone17,1",
+      "url":"https://updates.cdn-apple.com/2026FallFCS/59ffd938-75b6-41e5-af04-f4295ee8aeb3/iPhone17,1_27.0.1_24A446_Restore.ipsw",
+      "path":"inputs/iPhone17,1_27.0.1_24A446_Restore.ipsw", "bytes":12314583077,
+      "sha256":"9db5b0f66889580d20cb650dd729a48a665ec2d0985eb8b753a70618627f832a", "source":"历史 CI 参数，未重算；本次 HEAD 200"
+    }
+  ]
+}
