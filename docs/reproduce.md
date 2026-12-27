@@ -7,8 +7,8 @@
 ```bash
 sudo apt update
 sudo apt install git python3 device-tree-compiler
-git clone https://github.com/zhouzhoublm/ios27.git
-cd ios27
+git clone --single-branch --branch ios27-repro https://github.com/zhouzhoublm/ios27-unicorn.git
+cd ios27-unicorn
 python3 --version
 dtc --version
 python3 scripts/check.py
