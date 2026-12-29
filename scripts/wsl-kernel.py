@@ -25,12 +25,15 @@ def main():
     tree = (work / 'build/unicorn/tree').resolve()
     xnu = tree / '.cache/xnu-work'
     dtb = out / 'device-tree/hardware.dtb'
-    sdk = out / 'tree/.cache/fakeroot'
+    # The Pong builder compiles in WORK/build/unicorn/tree (local.toml
+    # [pong_build].tree), so its fakeroot SDK lives there rather than in the
+    # shared out-linux tree.
+    sdk = tree / '.cache/fakeroot'
     clt = tc / 'CommandLineTools/usr'
     xct = tc / 'XcodeDefault.xctoolchain/usr'
     builder = dev / 'kits/PongPlatform24/build-kernel.py'
     for path in (builder, dev / 'local.toml', dev / 'scripts/build-pong-profile-kernel.py',
-                 out / '.config', dtb, tree / 'build/pgo_stub.o', xnu / 'Makefile'):
+                 out / '.config', dtb, xnu / 'Makefile'):
         require(path.is_file() and path.stat().st_size, f'缺少或为空：{path}')
     for path in (sdk, xct / 'bin', clt / 'bin'):
         require(path.is_dir(), f'缺少目录：{path}')
