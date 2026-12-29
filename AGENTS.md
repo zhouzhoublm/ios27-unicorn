@@ -53,8 +53,9 @@ UniXNU iOS 27.0.1 / 24A446. It has one OS baseline only.
   make that check pass.
 - `.gitmodules` restores ten public Pong driver mirrors with exact gitlink
   pins. `NativeRamBlock` (disabled in the baseline defconfig and not called by
-  the native path) and `PongBootCapture` (not referenced by current scripts)
-  have no available mirror and are intentionally absent. See
+  the native path) is intentionally absent. The header-only
+  `drivers/PongBootCapture` dependency is vendored with its MIT licence from a
+  pinned public fork because the pinned PongPower includes it. See
   `drivers/README.md`; do not replace the pins with moving branches.
 - Keep boot command lines under the DarwinBoot 1024-byte buffer. Shorten
   optional logging first; never truncate functional boot arguments.

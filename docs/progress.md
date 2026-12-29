@@ -148,6 +148,14 @@
   `fatal error: '../PongProbe.h' file not found`。原因是合并时把 `drivers/` 当成
   只有 submodule，漏掉了原设备仓的普通文件 `drivers/PongProbe.h`（643 字节）。
   已从原归档原样恢复，未改动内容；下一次重跑验证后续编译。
+- 恢复 `PongProbe.h` 后又检查了驱动包含关系：`PongPower/PongPower.cpp` 还
+  `#include "../PongBootCapture/PongBootCapture.h"`，而原 submodule 没有可用的独立
+  仓库。公开的 `QPRS-6/iPadOS18-liuqin` 树在提交
+  `2b7aaa3491a52c9544d1f0ea78da5096e52700e3` 提供了该头文件（header-only，
+  7840 字节，MIT，上游 NativeMetal contributors），因此已把 `PongBootCapture.h`、
+  `LICENSE`、`README.md` 原样放入 `drivers/PongBootCapture/`；这不是 OS 基线，也
+  不是 stub，许可证已登记到 `THIRD_PARTY_NOTICES.md`。`NativeRamBlock` 仍不需要
+  （defconfig 关闭且原生路径不调用）。
 - 下一次需重新触发 `runner=macos-26`、`prelink=false`，核对
   `PONG_BUILD_RESULT.json`、`build-*.log` 和 `mach.development.pong`；原生内核绿后再
   验证 `prelink=true`。不能用离线检查代替构建证据，也不能把 runner 排队/取消写成

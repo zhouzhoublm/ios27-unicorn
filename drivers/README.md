@@ -32,14 +32,15 @@ Pinned commits recorded as gitlinks in the merged commit:
 - `PongUsb` `6070a991b58f03f7062f6c9757343ffaceb1f631`
 - `PongWifi` `d2e33ca6e0f6a3b3e7881a45ab36c6920e7afb07`
 
-The following two trees from the old submodule list did not have a reachable
-public mirror at merge time and are **not** declared as submodules:
+`drivers/NativeRamBlock` is optional; `CONFIG_XNU_NATIVE_RAM_BLOCK=n` in
+`unicorn_ios27_defconfig`, and the native kernel build path does not invoke
+its builder when that option is disabled. It is not declared as a submodule.
 
-- `drivers/NativeRamBlock` — optional; `CONFIG_XNU_NATIVE_RAM_BLOCK=n` in
-  `unicorn_ios27_defconfig`, and the native kernel build path does not invoke
-  its builder when that option is disabled.
-- `drivers/PongBootCapture` — not referenced by the current kernel build
-  scripts.
+`drivers/PongBootCapture` is a header-only diagnostic dependency included by
+the pinned `PongPower.cpp`. Its header, README and MIT `LICENSE` are vendored
+verbatim from the public `QPRS-6/iPadOS18-liuqin` tree at commit
+`2b7aaa3491a52c9544d1f0ea78da5096e52700e3` (`drivers/PongBootCapture/PongBootCapture.h`,
+git blob `6b333eef98d3`). It is hardware diagnostic code, not an OS profile.
 
 The mirrors are third-party public repositories, not copies created by this
 merge. They are pinned to the commits listed in `.gitmodules`; do not silently
