@@ -146,6 +146,8 @@ kernel_args = [
   "-apfs_shared_datavolume",
   "debug=0x14e",
   "serial=3",
+  "k60_usblog=2",
+  "pong_ramoops_dump=1",
   "pong_disable_swap=1",
   "pong_skip_setup=1",
   "pong_adsp=2",
@@ -218,7 +220,7 @@ unixnu = "../UniXNU"
 dtb = "build/unicorn/unicorn.dtb"
 
 [bootimg.image]
-# Header v0 is what unixnu packs and verifies; Android's v4 vendor_boot
-# container is produced separately by the local boot-image scripts.
-header_version = 0
+# unicorn's ABL accepts the Android v4 container. `unixnu bootimg` verifies
+# the same v4 header it writes.
+header_version = 4
 pagesize = 4096

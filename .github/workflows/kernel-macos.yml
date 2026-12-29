@@ -1,8 +1,9 @@
 name: kernel-macos
 
 # iOS 27.0.1 / 24A446 only. The workflow compiles the SM8475 Pong native kernel
-# on a macOS runner. Optional fileset prelink is off by default because it needs
-# the RELEASE reference kernel and is still a separate validation boundary.
+# on a macOS runner. Optional fileset prelink and payload packaging are off by
+# default; payload=true implies prelink because a payload is only useful here
+# when it carries the prelinked kernel.
 'on':
   workflow_dispatch:
     inputs:
@@ -30,12 +31,17 @@ name: kernel-macos
         required: false
         default: false
         type: boolean
+      payload:
+        description: Also build payload.img from the prelinked kernel (implies prelink)
+        required: false
+        default: false
+        type: boolean
 
 permissions:
   contents: read
 
 concurrency:
-  group: kernel-macos-${{ github.ref }}-${{ inputs.runner }}-${{ inputs.prelink }}
+  group: kernel-macos-${{ github.ref }}-${{ inputs.runner }}-${{ inputs.prelink }}-${{ inputs.payload }}
   cancel-in-progress: false
 
 jobs:
@@ -75,6 +81,14 @@ jobs:
           ref: 0ac4483f0ae82dda136c6fb831e43ddeb7924c30
           path: UniXNU/kits/XnuPrelink
 
+      - name: Apply reference fileset matcher section guard
+        run: |
+          set -euo pipefail
+          PATCH="$GITHUB_WORKSPACE/device/patches/xnu-prelink/reference-sections.patch"
+          test -s "$PATCH"
+          git -C UniXNU/kits/XnuPrelink apply --check "$PATCH"
+          git -C UniXNU/kits/XnuPrelink apply "$PATCH"
+
       - name: Set up Python 3.12
         uses: actions/setup-python@v5
         with:
@@ -93,24 +107,6 @@ jobs:
           set -euo pipefail
           python3 scripts/check.py
           python3 -m compileall -q scripts kits
-
-      - name: Platform seed (optional; required for payload/ADT steps)
-        env:
-          CHIP_ID: ${{ secrets.UNIXNU_UNIQUE_CHIP_ID }}
-        run: |
-          set -euo pipefail
-          if [ -z "${CHIP_ID:-}" ]; then
-            echo 'UNIXNU_UNIQUE_CHIP_ID is not set: continuing with kernel compile only.'
-            exit 0
-          fi
-          python3 - <<'PY'
-          import os, re, sys
-          v = os.environ.get('CHIP_ID', '').strip()
-          if not re.fullmatch(r'[0-9a-fA-F]{8}([0-9a-fA-F]{8})?', v):
-              sys.exit('secret UNIXNU_UNIQUE_CHIP_ID must be 8 or 16 hex digits')
-          open('device/.unique-chip-id', 'w').write(v + '\n')
-          print('platform seed accepted (value not printed)')
-          PY
 
       - name: Seed the local volume layout
         env:
@@ -268,7 +264,7 @@ jobs:
           ls -l "$OUT/kernel"
 
       - name: Build RELEASE fileset reference (optional prelink input)
-        if: ${{ inputs.prelink }}
+        if: ${{ inputs.prelink || inputs.payload }}
         working-directory: device
         timeout-minutes: 180
         run: |
@@ -282,7 +278,7 @@ jobs:
           ls -l "$OUT/tree/build/xnu/fileset-reference/"
 
       - name: Prelink with XnuPrelink (optional)
-        if: ${{ inputs.prelink }}
+        if: ${{ inputs.prelink || inputs.payload }}
         working-directory: UniXNU
         timeout-minutes: 120
         env:
@@ -290,8 +286,42 @@ jobs:
         run: |
           set -euo pipefail
           OUT="$UNIXNU_OUT/unicorn/$OS_PROFILE/unicorn_ios27"
-          python3 ./unixnu prelink -D ../device
+          CACHE="$WORK/device/apple/ios27-24A446/components/kernelcache.release.iphone17.decompressed/kernelcache.release.iphone17.decompressed"
+          test -s "$CACHE"
+          python3 ./unixnu prelink -D ../device --kernelcache "$CACHE"
+          test -s "$OUT/kernel/kernel.macho"
+          test -s "$OUT/kernel/kernel.json"
           ls -l "$OUT/kernel"
+
+      - name: Build payload from the prelinked kernel (optional)
+        if: ${{ inputs.payload }}
+        working-directory: UniXNU
+        timeout-minutes: 30
+        env:
+          UNIXNU_DEVICE: ${{ github.workspace }}/device
+          # A public repository must not receive a payload sealed with the real
+          # device seed. This fixed 64-bit value is an explicit bring-up seed.
+          UNIXNU_UNIQUE_CHIP_ID: 554e49434f524e31
+        run: |
+          set -euo pipefail
+          OUT="$UNIXNU_OUT/unicorn/$OS_PROFILE/unicorn_ios27"
+          command -v mformat >/dev/null || { echo 'mformat is required for payload'; exit 1; }
+          test -s "$OUT/kernel/kernel.macho"
+          python3 ./unixnu payload -D ../device --kernel "$OUT/kernel/kernel.macho"
+          test -s "$OUT/payload/payload.img"
+          test -s "$OUT/payload/payload.json"
+          python3 - "$OUT" <<'PY'
+          import hashlib, json, pathlib, sys
+          out = pathlib.Path(sys.argv[1])
+          kernel = (out / 'kernel/kernel.macho').read_bytes()
+          payload = json.loads((out / 'payload/payload.json').read_text())
+          wanted = payload.get('kernel_sha256')
+          got = hashlib.sha256(kernel).hexdigest()
+          if wanted != got:
+              raise SystemExit(f'payload kernel_sha256 {wanted} != prelinked kernel {got}')
+          print('payload kernel matches prelinked kernel:', got)
+          PY
+          ls -l "$OUT/payload"
 
       - name: Upload kernel, device tree and logs
         if: always()
@@ -309,3 +339,27 @@ jobs:
             build/unicorn/tree/build/xnu/fileset-reference/*.log
             device/mac-build/storage-abi/reference.o
             device/mac-build/storage-abi/bindings-layout.json
+
+      - name: Upload prelinked kernel
+        if: ${{ always() && (inputs.prelink || inputs.payload) }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: unicorn-ios27-prelinked
+          retention-days: 7
+          if-no-files-found: warn
+          path: |
+            out-linux/unicorn/ios-27.0.1-24A446/unicorn_ios27/kernel/kernel.macho
+            out-linux/unicorn/ios-27.0.1-24A446/unicorn_ios27/kernel/kernel.json
+            out-linux/unicorn/ios-27.0.1-24A446/unicorn_ios27/logs/prelink.log
+
+      - name: Upload payload and boot inputs
+        if: ${{ always() && inputs.payload }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: unicorn-ios27-payload
+          retention-days: 7
+          if-no-files-found: warn
+          path: |
+            out-linux/unicorn/ios-27.0.1-24A446/unicorn_ios27/payload/payload.img
+            out-linux/unicorn/ios-27.0.1-24A446/unicorn_ios27/payload/payload.json
+            out-linux/unicorn/ios-27.0.1-24A446/unicorn_ios27/device-tree/hardware.dtb
