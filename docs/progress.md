@@ -27,14 +27,23 @@
   两个 workflow 通过 YAML 解析（PyYAML）与 Git Bash `bash -n`；用固定的 UniXNU
   `0fc0fc1f` 解析器对合并 profile + `unicorn_ios27_defconfig` 跑通了 `unixnu defconfig`。
   **这些不等于 GitHub runner 上的内核编译成功。**
-- 已推送 `main` 提交 `660b9fcfdbf6b8e5549f75d0e39d60de0c4a5bf8`。GitHub Actions 的实际状态：
-  `ios27-check` run **52524720946** 已成功；`kernel-macos` run **52524802132**
-  （2026-12-29 12:53 UTC 手动调度，`prelink=false`）在最后核对时仍在 `macos-26`
-  runner 队列中（`status=queued`，没有步骤日志，也没有编译结果）。不要把“已触发/排队中”
-  写成 CI 编译通过。
-- 下一步：等 `kernel-macos` run **52524802132** 真正在 runner 上执行，核对
-  `PONG_BUILD_RESULT.json`、`build-*.log` 和上传的 `mach.development.pong`；原生内核绿后
-  再单独验证 `prelink=true`。如果失败，按日志修 workflow，不要用离线检查代替构建证据。
+- 已推送 `main` 提交 `660b9fcfdbf6b8e5549f75d0e39d60de0c4a5bf8`（文档更新为
+  `cd824a26c3270018e2d4d3b25c06d53a63392fd5`）。GitHub Actions 实际结果：
+  `ios27-check` run **52524720946**、**52526522103** 均成功。
+- `kernel-macos` 第一次实跑 run **52524802132**（`prelink=false`）在步骤 14
+  “Build iOS 27 Pong kernel”失败，前 13 步（子模块、bootstrap、`unixnu tree`、DTB）
+  全部成功。日志显示根因是共享构建配方仍把已移除的 `patches/xnu-ipados18` 链接进
+  `tree/patches/xnu`，导致 `build-xnu-ipados18.sh` 的通配模式找不到补丁。修复提交
+  `6865de04cb7885e703506d8a8590bb28fb9b544d` 把
+  `scripts/build-ipados18-pong-macos.py` 与 kit 内同名配方改为链接
+  `patches/xnu-ipados27`，并把报告身份改为 `Pong-iOS-27.0.1-24A446-Darwin25`
+  （与 `scripts/wsl-kernel.py` 的验收一致）。`ios27-check` run **52527697980** 成功。
+- 修复后的第二次 `kernel-macos` run **52527786865**（2026-12-29 13:11 UTC，
+  `prelink=false`）在最后核对时仍为 `queued`（等待 `macos-26` runner），还没有新的
+  步骤日志或编译结果；不能把“已触发/排队中”写成 CI 编译通过。
+- 下一步：等 run **52527786865** 在 runner 上执行，核对 `PONG_BUILD_RESULT.json`、
+  `build-*.log` 和上传的 `mach.development.pong`；原生内核绿后再单独验证
+  `prelink=true`。如果失败，按日志修 workflow，不要用离线检查代替构建证据。
 
 | 版本 | 已观察到的结果 | 结论边界 |
 |---|---|---|
