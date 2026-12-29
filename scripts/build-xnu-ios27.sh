@@ -56,7 +56,7 @@ LIBDISPATCH_TAG=${UNIXNU_LIBDISPATCH_TAG:-libdispatch-1542.100.32}
 AVAILABILITY_TAG=${UNIXNU_AVAILABILITYVERSIONS_TAG:-AvailabilityVersions-157.2}
 XNU_HOST_MAKE_ARGS=()
 if [ "$(uname -s)" = Linux ]; then
-  CLT_PREFIX=${CLT_PREFIX:-/opt/unixnu-linux/CommandLineTools}
+  CLT_PREFIX=${CLT_PREFIX:-/opt/unixnu-linux/CommandLineTools/usr}
   XNU_HOST_MAKE_ARGS=(TIGHTBEAMC=tightbeamc-not-supported BUILD_DSYM=0
     MEMORY_SIZE="$(( $(getconf _PHYS_PAGES) * $(getconf PAGE_SIZE) ))"
     SYSCTL_HW_PHYSICALCPU="$(nproc)" SYSCTL_HW_LOGICALCPU="$(nproc)"

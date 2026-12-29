@@ -19,7 +19,7 @@
 | 真机启动 | ⚠ lc12 到 launchd 后 PID 1 退出 | namespace 7 / subcode 1；lc13 用于定位 `kern.hostname` EPERM，尚无结果 |
 | 触摸 FocalTech FTS | ⛔ 未实现 | DTS 节点 `disabled`；现有代码是 Goodix，不可当成本机触摸 |
 | GPU/显示用户态 | ⛔ 未在 iOS 27 到桌面 | A730 的 iPadOS 18 资料不能当作 iOS 27 验证结果 |
-| 从零编译/CI | ⚠ 已有流程，待结果 | `ios27-check` 已成功；`kernel-macos` 已编译到 XNU 最终链接阶段（storage 绑定 `Derived 178 ...`）；唯一缺符号 `_native_pong_io_map` 已定位为 NativeUfs pin 错用 main（应为 `unicorn-usblog-iomap` 分支 `4508d3e2`），已恢复 pin，待重跑 |
+| 从零编译/CI | ✅ 原生内核 CI 通过 | run `52580366107`（`0d2511`、`macos-26`、`prelink=false`）步骤 16 编译成功；工件 `mach.development.pong` 20,523,552 字节，SHA-256 `f77f86871a82459f5515e287275cfadb85de9d891964ec3ef98d3276ec00bf5f`，`build_complete=true`、`returncode=0`；prelink/payload/userdata/真机仍不在这次 CI 范围内 |
 
 最新交接与下一步见 [开发交接](docs/progress.md)。从 iPadOS 18 切到 iOS 27 的完整
 过程记录保留在 [历史进度](docs/progress-iphone-ios27.md)（截至 2026-12-22）；更晚的
@@ -86,8 +86,10 @@ iPhone17,1 **24A446** kernelcache 预热（workflow 从 board URL 只取 KernelC
 并解压到 `apple/ios27-24A446/`）。24A446 kernelcache 的符号表为空，Storage 绑定现由
 chained-fixup 解码的 IOStorageFamily vtable 推导（用真实 `reference.o` 的纯虚槽指纹
 验证唯一候选）。这些是互补的头文件/内核缓存版本，不是第二条 OS 基线。
-**尚无 runner 上的完整内核编译结果**；workflow 支持手动选择 `runner`
-（默认 `macos-26`）和 `prelink`（默认 false）。不要把“已触发”写成“构建通过”。
+**云端原生内核编译已通过**（run `52580366107`，详见 [progress.md](docs/progress.md)）；
+workflow 支持手动选择 `runner`（默认 `macos-26`）和 `prelink`（默认 false），但
+`prelink=true`、payload、userdata 与真机启动尚未验证。不要把原生内核构建成功扩大成
+整机可启动。
 `.github/workflows/ios27-check.yml` 是可在 Ubuntu 24.04 上运行的离线配置/DTB 检查。
 
 ## 目录与合并来源

@@ -29,7 +29,10 @@ else:
  env=dict(os.environ,DEVELOPER_DIR=str(pong_paths.developer_dir()))
  sdk=subprocess.check_output(['xcrun','--sdk','iphoneos','--show-sdk-path'],env=env,text=True).strip()
  macsdk=Path(subprocess.check_output(['xcrun','--sdk','macosx','--show-sdk-path'],env=env,text=True).strip())
- shutil.copyfile(macsdk/'usr/include/TargetConditionals.h',out/'include/TargetConditionals.h')
+ target_conditional=macsdk/'usr/include/TargetConditionals.h'
+ if not target_conditional.is_file():
+  target_conditional=DEVICE/'scripts/linux/TargetConditionals.h'
+ shutil.copyfile(target_conditional,out/'include/TargetConditionals.h')
  cmd=['xcrun','--sdk','iphoneos','clang++','-target','arm64-apple-ios18.0','-isysroot',sdk,'-mkernel','-ffreestanding','-fno-builtin','-fno-exceptions','-fno-rtti','-std=gnu++17','-fblocks','-O2','-g','-DKERNEL=1','-DKERNEL_PRIVATE=1','-DXNU_KERNEL_PRIVATE=1','-I'+str(out/'include'),'-I'+str(fw/'PrivateHeaders'),'-I'+str(fw/'Headers'),'-Wno-deprecated-declarations','-Wno-c99-designator','-c',str(source/'IOBlockStorageDevice.cpp'),'-o',str(obj)]
  subprocess.run(cmd,env=env,check=True)
 b=obj.read_bytes();m=np.macho(b);sc=next(o for c,o,l in m['commands'] if c==2);sy,n,st,sz=struct.unpack_from('<4I',b,sc+8)

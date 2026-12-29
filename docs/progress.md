@@ -113,9 +113,13 @@
   然后报 `/usr/bin/xcrun: No such file`、`sysctl hw.memsize` 等）。
   因此**本地真实完成的是配置、DTB、bootstrap、源码获取和构建树/XNU 头文件阶段**，
   尚未完成完整内核链接；不能把 DTB/树构建通过写成内核编译通过。
-  自定义工具链可由 `UniXNU/scripts/linux/setup-toolchain.py /opt/unixnu-linux`
-  构建（需可运行 LLVM/cctools 等），但本机总内存 8 GiB、WSL 仅约 4 GiB，构建
-  工具链有内存/时间风险，本次尚未启动全量 LLVM 构建；用户可随时决定是否继续。
+  **WSL 本地适配（CI 成功后继续）**：已把固定 UniXNU 的 `scripts/linux` 构建辅助
+  引入设备仓；`build-ios27-pong-macos.py` 在 Linux 上复制该目录到构建树，
+  `build-xnu-ios27.sh` 增加 Linux 主机参数（`prepare-xnu.py source/libs`、host
+  compiler/mig、内存/CPU 变量、可移植目录复制）；`wsl-kernel.py` 改用实际构建树的
+  fakeroot，并去掉不存在的 `pgo_stub.o` 门槛。D 盘 WSL 已配置 5 GiB 内存和 D 盘
+  8 GiB swap，并已启动 `/opt/unixnu-linux` 工具链的 `setup-toolchain.py` 构建
+  （LLVM/clang 编译进行中，未完成）；这是本地内核构建的剩余关键步骤。
   上一次 `kernel-macos` 的完整编译仍未通过。最新 run **52552214883**（主分支
   `eb37cf0b`、`macos-26`、`prelink=false`）步骤 1–11 成功，步骤 12 实际从 Apple
   CDN 只提取了 `kernelcache.release.iphone17`（23,406,343 字节）并成功保存；随后因
@@ -157,17 +161,27 @@
   不是 stub，许可证已登记到 `THIRD_PARTY_NOTICES.md`。`NativeRamBlock` 仍不需要
   （defconfig 关闭且原生路径不调用）。
 - run **52577418694**（主分支 `3478298`、`macos-26`）实际执行到第 16 步，
-  成功通过 storage 绑定、Arith/NativeUfs 编译与 XNU 编译，最终在链接
+  成功通过 storage 绑定、ArmDTPlatform/ArmCpu/NativeUfs 编译与 XNU 编译，最终在链接
   `mach.development.pong.unstripped.noctf` 时失败：`_native_pong_io_map` 未定义，
   被 `k60_usblog.o` 引用。排查发现 NativeUfs 原设备仓 pin 是
   `zhouzhoublm/pong-ufs` 的 `unicorn-usblog-iomap` 分支
   `4508d3e2c8714aafe4865dc4b68952b7ad68222d`（其提交说明正是导出
   `native_pong_io_map` 供 xnu-12377 PONG io_map 路径使用），而我在合并时
   错用了 main 最新 `6d8066ff`。现已恢复原 pin `4508d3e2c...`；下一次重跑验证链接。
-- 下一次需重新触发 `runner=macos-26`、`prelink=false`，核对
-  `PONG_BUILD_RESULT.json`、`build-*.log` 和 `mach.development.pong`；原生内核绿后再
-  验证 `prelink=true`。不能用离线检查代替构建证据，也不能把 runner 排队/取消写成
-  编译成功或失败。本地构建（WSL）按用户要求暂停，待 CI 云端跑通后再继续。
+- **CI 成功（2026-12-30 02:05 CST / 2026-12-29 18:05 UTC）**：run
+  **52580366107**（主分支 `0d2511016c445cdd32fecbb6d11ab21cd6e549a3`、
+  `macos-26`、`prelink=false`）全部执行步骤成功：步骤 16 “Build iOS 27 Pong
+  kernel (arm64e)” success，步骤 19 上传成功；可选 prelink 步骤按预期跳过。
+  已下载 artifact `unicorn-ios27-kernel`（7,564,123 字节）核验：
+  `mach.development.pong` = 20,523,552 字节，SHA-256
+  `f77f86871a82459f5515e287275cfadb85de9d891964ec3ef98d3276ec00bf5f`；
+  `PONG_BUILD_RESULT.json` 为 `build_complete=true`、`returncode=0`、profile
+  `Pong-iOS-27.0.1-24A446-Darwin25`；`hardware.dtb` 6331 字节、magic `d00dfeed`。
+  这证明**原生 arm64e 开发内核已由云端 GitHub Actions 从推送源码构建成功**；
+  不代表 payload、prelink、userdata 或真机启动已验证（`prelink=true` 尚未实跑）。
+- 下一次验证方向：单独跑 `prelink=true`（fileset reference + XnuPrelink），再验证
+  payload/userdata 与真机；不要把原生内核构建成功写成整机可启动。不能用离线检查
+  代替构建证据，也不能把 runner 排队/取消写成编译成功或失败。
 
 | 版本 | 已观察到的结果 | 结论边界 |
 |---|---|---|
