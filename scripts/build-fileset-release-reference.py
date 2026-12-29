@@ -195,7 +195,15 @@ def main():
     build_log = (output / f'{mode}-build.log').read_text()
     require_link_phase(output / f'{mode}-obj/RELEASE_ARM64_{MACHINE_CONFIG}', options.lto,
                        result.returncode, build_log, output / f'{mode}-build.log')
-    stub_names = sorted(set(re.findall(r'^\s+"(_(?:native_[a-z0-9_]+|boot_log_[a-z0-9_]+|boot_cache_input_capture))"', build_log, re.M)))
+    # The comparison kernel never runs. Besides the weak native hooks, this
+    # PONG RELEASE link leaves references to Pong/corecrypto helpers that the
+    # native kernel resolves through its separately linked archives. Keep the
+    # symbol table (which is the only product of this build) by providing
+    # inert data symbols for those remaining references.
+    stub_names = sorted(set(re.findall(
+        r'^\s+"(_(?:native_[a-z0-9_]+|boot_log_[a-z0-9_]+|boot_cache_input_capture|'
+        r'pong_[a-z0-9_]+|corecrypto_[a-z0-9_]+|k60_[a-z0-9_]+|sheng_[a-z0-9_]+))"',
+        build_log, re.M)))
     stubs = ''.join(f'long {name[1:]};\n' for name in stub_names)   # the linker names carry the leading underscore
     if '__llvm_profile_get_size_for_buffer_internal' in build_log and '__llvm_profile_write_buffer_internal' in build_log:
         stubs += PROFILE_STUBS
@@ -232,7 +240,9 @@ def main():
         result = subprocess.run(args, cwd=root, env=env, stdout=log, stderr=subprocess.STDOUT)
     print('RELEASE reference exit', result.returncode, 'log', output / f'{mode}-build.log', flush=True)
     if result.returncode:
-        raise SystemExit(result.returncode)
+        final_log = (output / f'{mode}-build.log').read_text()
+        tail = '\n'.join(final_log.splitlines()[-80:])
+        raise SystemExit(f'RELEASE reference relink failed ({result.returncode})\n--- last 80 log lines ---\n{tail}')
     built = output / f'{mode}-obj/RELEASE_ARM64_{MACHINE_CONFIG}/mach.release.{MACHINE_CONFIG.lower()}.unstripped'
     temporary = final.with_suffix('.tmp')
     shutil.copyfile(built, temporary)
