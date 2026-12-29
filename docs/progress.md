@@ -57,10 +57,21 @@
   成功。尝试 `macos-15` 的 run **52535831026** 同样在 15 分钟排队后被取消、未执行步骤。
   因此 token 修复后的内核编译结果尚未获得；当前阻塞是 GitHub-hosted macOS runner 容量，
   不是又一个新的源码错误，也不能据此判定编译成功。
-- 下一次仍用默认 `runner=macos-26`、`prelink=false` 重试；成功后在 runner 上核对
-  `PONG_BUILD_RESULT.json`、`build-*.log` 和上传的 `mach.development.pong`，再验证
-  `prelink=true`。不能用离线检查代替构建证据，也不能把 runner 排队/取消写成编译失败
-  或成功。
+- 重新调度后 run **52538739739**（主分支 `05f591cd`，`macos-26`、`prelink=false`）
+  于 14:18 UTC 拿到 runner；步骤 1–13 成功，token 修复也通过了
+  `prepare-xnu-source.py` 的头文件恢复阶段。随后 XNU 头文件安装、ArmDTPlatform、
+  ArmCpu 编译成功，在第 14 步的 `prepare-ipados18-storage.py` 失败：
+  `missing IOStorageFamily-323 headers: .../refer/ipados18/IOStorageFamily-323`。
+  原因是 iOS 27 feed 固定 `IOStorageFamily-337.100.1`，而继承的 NativeUfs 绑定配方
+  明确需要 323 头文件；原 macOS workflow 因此做了双 pin 准备，本合并第一版漏掉了这一步。
+  修复提交 `a9d1592e4db5c52372b487af173d353d4386eaec` 在 workflow 中显式检出
+  `IOStorageFamily-323` 并校验提交 `1b96f8f04b9dff4dc0277ac43625bf694e62c5aa`
+  （仅用于 NativeUfs 绑定头，XNU feed 仍是 337）。
+- 修复后的新 run **52540838276**（14:25 UTC，`macos-26`、`prelink=false`）在最后核对时
+  为 `queued`；`ios27-check` run **52538741149** 对 `05f591cd` 成功，修复提交的检查
+  随 push 触发。下一步仍是拿到 runner 并核对 `PONG_BUILD_RESULT.json`、`build-*.log`
+  和上传的 `mach.development.pong`，原生内核绿后再单独验证 `prelink=true`。不能用
+  离线检查代替构建证据，也不能把 runner 排队/取消写成编译失败或成功。
 
 | 版本 | 已观察到的结果 | 结论边界 |
 |---|---|---|

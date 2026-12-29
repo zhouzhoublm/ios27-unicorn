@@ -19,7 +19,7 @@
 | 真机启动 | ⚠ lc12 到 launchd 后 PID 1 退出 | namespace 7 / subcode 1；lc13 用于定位 `kern.hostname` EPERM，尚无结果 |
 | 触摸 FocalTech FTS | ⛔ 未实现 | DTS 节点 `disabled`；现有代码是 Goodix，不可当成本机触摸 |
 | GPU/显示用户态 | ⛔ 未在 iOS 27 到桌面 | A730 的 iPadOS 18 资料不能当作 iOS 27 验证结果 |
-| 从零编译/CI | ⚠ 已有流程，外部阻塞 | `ios27-check` 已成功；`kernel-macos` 两次拿到 runner、暴露并修复了旧补丁目录引用和 API 匿名限流；token 修复后的两次调度均因 `macos-26`/`macos-15` runner 满 15 分钟未分配而被取消 |
+| 从零编译/CI | ⚠ 已有流程，待结果 | `ios27-check` 已成功；`kernel-macos` runner 实跑已通过到 XNU 头文件安装、ArmDTPlatform/ArmCpu 编译，先后修复旧补丁目录、API 匿名限流，以及 NativeUfs 绑定所需的 `IOStorageFamily-323` 头文件准备；修复后的 run `52540838276` 等待 runner |
 
 最新交接与下一步见 [开发交接](docs/progress.md)。从 iPadOS 18 切到 iOS 27 的完整
 过程记录保留在 [历史进度](docs/progress-iphone-ios27.md)（截至 2026-12-22）；更晚的
@@ -78,10 +78,10 @@ SDK 和已解析 `.config`；**仅克隆本仓库不能从零编译完整内核*
 离线检查 `ios27-check` 已在 GitHub 成功；`kernel-macos` 已实际跑过子模块/bootstrap/
 tree/DTB/补丁应用，先后修复共享配方仍引用已删除的 `patches/xnu-ipados18`，以及在
 `prepare-xnu-source.py` 恢复头文件时的 GitHub API 匿名限流（现在只向构建步骤传
-`github.token`）。修复后两次调度（`macos-26`、`macos-15` 各一次）均在等待 runner
-满 15 分钟后被 GitHub 取消，**尚无 runner 上的完整内核编译结果**。workflow 支持手动
-选择 `runner`（默认 `macos-26`）和 `prelink`（默认 false）；runner 恢复后重试即可。
-不要把“已触发”写成“构建通过”。
+`github.token`），以及 NativeUfs 绑定所需的 `IOStorageFamily-323` 头文件准备（与
+XNU 的 337 feed 并行，不是第二条 OS 基线）。**尚无 runner 上的完整内核编译结果**。
+workflow 支持手动选择 `runner`（默认 `macos-26`）和 `prelink`（默认 false）；
+最新修复待 runner 实跑。不要把“已触发”写成“构建通过”。
 `.github/workflows/ios27-check.yml` 是可在 Ubuntu 24.04 上运行的离线配置/DTB 检查。
 
 ## 目录与合并来源
