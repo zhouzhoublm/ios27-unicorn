@@ -14,7 +14,7 @@
 | --- | --- | --- |
 | 机型/硬件 | ✅ 真机只读采集 | `getprop`、live FDT、`/proc/iomem`、`/proc/meminfo`、sysfs 分区 |
 | iOS 27 配置 | ✅ 可离线校验 | iOS 27.0.1 / 24A446，iPhone17,1 / D93AP 输入，xnu `12377.121.6` |
-| 板级 DTS | ✅ 基线可生成 DTB | `dts/unicorn.dts`，38 个保留区；本机无 `dtc`，合并后未重编 DTB |
+| 板级 DTS | ✅ 已本地重编 | `dtc 1.6.1` 编译 `dts/unicorn.dts` 得 6331 B；SHA-256 `c86af3fff131863b6717e7d67d2be79cf9fba6e1fd8ac0900215df2253c04a6a` 与参考一致，`scripts/prepare.sh` 本地通过 |
 | 内核构建 | ✅ lc13 增量构建成功 | 开发树不在本仓库；`manifests/lc13.json` 仅保存 181 个变更文件指纹 |
 | 真机启动 | ⚠ lc12 到 launchd 后 PID 1 退出 | namespace 7 / subcode 1；lc13 用于定位 `kern.hostname` EPERM，尚无结果 |
 | 触摸 FocalTech FTS | ⛔ 未实现 | DTS 节点 `disabled`；现有代码是 Goodix，不可当成本机触摸 |

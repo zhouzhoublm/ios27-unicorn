@@ -28,7 +28,9 @@ bash scripts/prepare.sh
 
 参考 SHA-256 为
 `c86af3fff131863b6717e7d67d2be79cf9fba6e1fd8ac0900215df2253c04a6a`。
-它来自原 `ios27-unicorn` 的 dtc 1.7.0 产物；若不一致，先比较 dtc 版本与 DTS，
+原 `ios27-unicorn` 用 dtc 1.7.0 记录该值；本合并已在 Windows/Git Bash 用
+**dtc 1.6.1** 重编并得到同一摘要（6331 字节），`scripts/prepare.sh` 端到端通过。
+若不一致，先比较 dtc 版本与 DTS，
 不要直接替换参考值。**`unicorn_ios27_ci_defconfig` 只供编译验证，不能代替本地配置或
 最终 `.config`；卷 UUID 必须来自当前生成的卷布局。**
 

@@ -94,6 +94,13 @@
   GPU/用户态移植时再处理，当前先把内核构建链的显式 `ipados18` 名称和旧默认值清干净。
 - 本轮改名后的本地静态检查已重跑通过：`scripts/check.py`、`compileall`（scripts/kits/
   userland）、workflow YAML 解析、Git Bash 对全部 9 个脚本级 `.sh` 的 `bash -n`。
+  **本地构建进展**：本机已装 `dtc 1.6.1`（WinGet `oss-winget.dtc`）；用本地
+  Python 3.12 在 Git Bash 执行 `bash scripts/prepare.sh` 成功，实际编译
+  `dts/unicorn.dts` 得 6331 字节 DTB，SHA-256
+  `c86af3fff131863b6717e7d67d2be79cf9fba6e1fd8ac0900215df2253c04a6a` 与参考完全一致。
+  本机仍没有 WSL/Linux 发行版、clang/Xcode SDK、交叉工具链和外部驱动/本地 XNU
+  工作树，因此本地只能推进到配置 + 真实 DTB 构建；完整内核编译仍需 Linux/macOS
+  环境或 CI runner，不能把 DTB 构建通过写成内核构建通过。
   上一次 `kernel-macos` 的完整编译仍未通过。下一次需重新触发
   `runner=macos-26`、`prelink=false`，核对
   `PONG_BUILD_RESULT.json`、`build-*.log` 和 `mach.development.pong`；原生内核绿后再
