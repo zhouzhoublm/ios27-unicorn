@@ -142,6 +142,12 @@
   kernelcache 实际运行通过：输出 `Derived 178 original storage imports from 24A446
   (190 slots)`，并写出 `mac-build/storage-abi/bindings-layout.json`（`build=24A446`）。
   这只证明绑定推导器工作；`NativeUfs` 编译/链接与整个内核 CI 仍需重跑确认。
+- run **52567648418**（主分支 `83b0e386`、`macos-26`、`prelink=false`）在 CI 上
+  已实际输出 `Derived 178 original storage imports from 24A446 (190 slots)`，证明
+  新 storage 绑定推导生效；随后在 `NativeUfs.cpp:12` 失败：
+  `fatal error: '../PongProbe.h' file not found`。原因是合并时把 `drivers/` 当成
+  只有 submodule，漏掉了原设备仓的普通文件 `drivers/PongProbe.h`（643 字节）。
+  已从原归档原样恢复，未改动内容；下一次重跑验证后续编译。
 - 下一次需重新触发 `runner=macos-26`、`prelink=false`，核对
   `PONG_BUILD_RESULT.json`、`build-*.log` 和 `mach.development.pong`；原生内核绿后再
   验证 `prelink=true`。不能用离线检查代替构建证据，也不能把 runner 排队/取消写成
