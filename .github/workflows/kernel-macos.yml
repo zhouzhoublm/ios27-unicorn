@@ -38,12 +38,17 @@ name: kernel-macos
         required: false
         default: false
         type: boolean
+      reference_lto:
+        description: Build the RELEASE fileset reference with LTO
+        required: false
+        default: true
+        type: boolean
 
 permissions:
   contents: read
 
 concurrency:
-  group: kernel-macos-${{ github.ref }}-${{ inputs.runner }}-${{ inputs.prelink }}-${{ inputs.payload }}
+  group: kernel-macos-${{ github.ref }}-${{ inputs.runner }}-${{ inputs.prelink }}-${{ inputs.payload }}-${{ inputs.reference_lto }}
   cancel-in-progress: false
 
 jobs:
@@ -272,10 +277,14 @@ jobs:
         if: ${{ inputs.prelink || inputs.payload }}
         working-directory: device
         timeout-minutes: 180
+        env:
+          REFERENCE_LTO: ${{ inputs.reference_lto }}
         run: |
           set -euo pipefail
           OUT="$UNIXNU_OUT/unicorn/$OS_PROFILE/unicorn_ios27"
-          python3 scripts/build-fileset-release-reference.py --tree "$WORK/build/unicorn/tree" --lto
+          args=(--tree "$WORK/build/unicorn/tree")
+          if [ "${REFERENCE_LTO}" = "true" ]; then args+=(--lto); fi
+          python3 scripts/build-fileset-release-reference.py "${args[@]}"
           REF="$WORK/build/unicorn/tree/build/xnu/fileset-reference/mach.release.bcm2837.unstripped.noctf"
           test -s "$REF"
           mkdir -p "$OUT/tree/build/xnu/fileset-reference"
@@ -347,7 +356,7 @@ jobs:
             out-linux/unicorn/ios-27.0.1-24A446/unicorn_ios27/logs/*
             out-linux/ipsw/*
             build/unicorn/build-*.log
-            build/unicorn/tree/build/xnu/fileset-reference/*.log
+            build/unicorn/tree/build/xnu/fileset-reference/**/*.log
             device/mac-build/storage-abi/reference.o
             device/mac-build/storage-abi/bindings-layout.json
 

@@ -60,7 +60,9 @@ def require_link_phase(directory, lto, returncode, build_log, log_path):
     filelist = directory / ('nonltolink.filelist' if lto else 'link.filelist')
     if errors or not filelist.is_file():
         detail = '\n'.join(errors[:5]) or f'Link input list was not generated: {filelist}'
-        raise SystemExit(f'RELEASE reference compilation failed ({returncode}); log {log_path}\n{detail}')
+        tail = '\n'.join(build_log.splitlines()[-80:])
+        raise SystemExit(f'RELEASE reference compilation failed ({returncode}); log {log_path}\n{detail}\n'
+                         f'--- last 80 log lines ---\n{tail}')
 
 
 def target_define(target):
