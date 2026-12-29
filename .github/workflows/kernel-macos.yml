@@ -285,7 +285,7 @@ jobs:
           args=(--tree "$WORK/build/unicorn/tree")
           if [ "${REFERENCE_LTO}" = "true" ]; then args+=(--lto); fi
           python3 scripts/build-fileset-release-reference.py "${args[@]}"
-          REF="$WORK/build/unicorn/tree/build/xnu/fileset-reference/mach.release.bcm2837.unstripped.noctf"
+          REF="$WORK/build/unicorn/tree/build/xnu/fileset-reference/mach.release.pong.unstripped.noctf"
           test -s "$REF"
           mkdir -p "$OUT/tree/build/xnu/fileset-reference"
           cp "$REF" "$OUT/tree/build/xnu/fileset-reference/"

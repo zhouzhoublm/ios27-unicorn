@@ -89,7 +89,7 @@ roots = [
 # The fileset prelink needs the comparison reference produced by
 # scripts/build-fileset-release-reference.py. The optional workflow prelink
 # step builds it and copies it to this path inside the assembled tree.
-extra_args = ["--fileset-reference", "build/xnu/fileset-reference/mach.release.bcm2837.unstripped.noctf", "--allow-missing"]
+extra_args = ["--fileset-reference", "build/xnu/fileset-reference/mach.release.pong.unstripped.noctf", "--allow-missing"]
 
 [firmware]
 config = "unicorn"

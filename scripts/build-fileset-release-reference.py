@@ -38,6 +38,34 @@ def reusable(final, record, inputs):
         return False
 
 
+# The native kernel tree is PONG, not a generic BCM2837 build. A PONG
+# RELEASE kernel is the symbol-bearing comparison the iOS 27 fileset prelink
+# needs; the upstream BCM2837 machine config is not present in this tree.
+MACHINE_CONFIG = 'PONG'
+FINAL_NAME = f'mach.release.{MACHINE_CONFIG.lower()}.unstripped.noctf'
+# XNU's PGO support calls these two LLVM profile runtime entry points. Some
+# host SDKs do not link libclang_rt.profile into the comparison kernel; this
+# kernel never runs and the prelink only reads its layout, so stubbing them to
+# return zero is sufficient.
+PROFILE_STUBS = '''#include <stdint.h>
+uint64_t
+__llvm_profile_get_size_for_buffer_internal(const char *data_begin, const char *data_end,
+    const char *counters_begin, const char *counters_end, const char *bitmap_begin, const char *bitmap_end,
+    const char *names_begin, const char *names_end, const char *vtable_begin, const char *vtable_end,
+    const char *vnames_begin, const char *vnames_end)
+{
+\treturn 0;
+}
+int
+__llvm_profile_write_buffer_internal(char *buffer, const char *data_begin, const char *data_end,
+    const char *counters_begin, const char *counters_end, const char *bitmap_begin, const char *bitmap_end,
+    const char *names_begin, const char *names_end)
+{
+\treturn 0;
+}
+'''
+
+
 def linked_objects(directory, lto):
     if lto:
         # XNU splits the final link into non-LTO objects and the code generated
@@ -79,7 +107,7 @@ def main():
     mode = 'lto' if options.lto else 'snapshot'
     root = options.tree.resolve()
     build_root = root / 'build/xnu/fileset-reference'
-    final = build_root / 'mach.release.bcm2837.unstripped.noctf'
+    final = build_root / FINAL_NAME
     cache_record = final.with_suffix('.json')
     sdk = root / '.cache/fakeroot'
     target = os.environ.get('UNIXNU_XNU_TARGET', 'ios')
@@ -142,7 +170,7 @@ def main():
                XNU_AVAILABILITY_PL=str(sdk/'usr/local/libexec/availability.pl'))
     flags = '-Wno-reserved-identifier -Wno-pre-c11-compat -Wno-missing-designated-field-initializers -Wno-suggest-override -Wno-unnecessary-virtual-specifier -Wno-suggest-destructor-override -Wno-ms-bitfield-padding -DXNU_NATIVE_PAN=1 -DXNU_SOURCE_CORECRYPTO14=0 -DXNU_SOURCE_PTHREAD=0 -DXNU_BOOT_PROGRESS=0'
     args = ['make','-C',str(source),'build','SDKROOT=iphoneos',
-        'ARCH_CONFIGS=ARM64','MACHINE_CONFIGS=BCM2837','KERNEL_CONFIGS=RELEASE',
+        'ARCH_CONFIGS=ARM64',f'MACHINE_CONFIGS={MACHINE_CONFIG}','KERNEL_CONFIGS=RELEASE',
         'ARCH_STRING_FOR_CURRENT_MACHINE_CONFIG=arm64e','LARGE_MEMORY_DEFINE=-UARM_LARGE_MEMORY',
         'ARM64_LINK_ADDR=0xfffffff007004000','ARM64_PLKSEG_ADDR=0xfffffff004004000',
         f'DEPLOYMENT_TARGET_FLAGS=-miphoneos-version-min={os.environ.get("UNIXNU_IOS_VERSION", "26.0")} {deployment}',
@@ -165,11 +193,14 @@ def main():
     # the authenticated pointer of an undefined weak symbol fails the link. The private copy stubs them: this
     # comparison kernel never runs, the prelink step reads its layout.
     build_log = (output / f'{mode}-build.log').read_text()
-    require_link_phase(output / f'{mode}-obj/RELEASE_ARM64_BCM2837', options.lto,
+    require_link_phase(output / f'{mode}-obj/RELEASE_ARM64_{MACHINE_CONFIG}', options.lto,
                        result.returncode, build_log, output / f'{mode}-build.log')
     stub_names = sorted(set(re.findall(r'^\s+"(_(?:native_[a-z0-9_]+|boot_log_[a-z0-9_]+|boot_cache_input_capture))"', build_log, re.M)))
-    if stub_names:
-        (output / 'native-stubs.c').write_text(''.join(f'long {name[1:]};\n' for name in stub_names))   # the linker names carry the leading underscore
+    stubs = ''.join(f'long {name[1:]};\n' for name in stub_names)   # the linker names carry the leading underscore
+    if '__llvm_profile_get_size_for_buffer_internal' in build_log and '__llvm_profile_write_buffer_internal' in build_log:
+        stubs += PROFILE_STUBS
+    if stubs:
+        (output / 'native-stubs.c').write_text(stubs)
         iphoneos = subprocess.check_output(['xcrun', '--sdk', 'iphoneos', '--show-sdk-path'], text=True).strip()
         subprocess.run(['xcrun', 'clang', '-arch', 'arm64e', '-mkernel', '-isysroot', iphoneos, '-c',
                         '-o', str(output / 'native-stubs.o'), str(output / 'native-stubs.c')], check=True)
@@ -178,7 +209,7 @@ def main():
     # Forced exports the built objects cannot provide: remove them from this private copy and link again
     # (the symbols are absent from the comparison kernel either way; the first link can stop exactly there,
     # and its file list is what names the objects that were built).
-    objects = linked_objects(output / f'{mode}-obj/RELEASE_ARM64_BCM2837', options.lto)
+    objects = linked_objects(output / f'{mode}-obj/RELEASE_ARM64_{MACHINE_CONFIG}', options.lto)
     objects += list(map(str, archives + forced))
     names = set()
     for i in range(0, len(objects), 100):
@@ -202,7 +233,7 @@ def main():
     print('RELEASE reference exit', result.returncode, 'log', output / f'{mode}-build.log', flush=True)
     if result.returncode:
         raise SystemExit(result.returncode)
-    built = output / f'{mode}-obj/RELEASE_ARM64_BCM2837/mach.release.bcm2837.unstripped'
+    built = output / f'{mode}-obj/RELEASE_ARM64_{MACHINE_CONFIG}/mach.release.{MACHINE_CONFIG.lower()}.unstripped'
     temporary = final.with_suffix('.tmp')
     shutil.copyfile(built, temporary)
     os.replace(temporary, final)
