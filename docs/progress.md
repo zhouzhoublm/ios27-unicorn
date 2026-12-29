@@ -49,11 +49,18 @@
   的构建步骤显式传入 `GITHUB_TOKEN`/`GH_TOKEN: ${{ github.token }}`（脚本只发送给
   GitHub 主机；仓库中没有新增或提交任何 token）。`python3 scripts/check.py` 和
   `git apply --check`（对固定 XNU 源码）均通过；这是对下一次 runner 运行的修复，尚待实跑。
-- 当前主分支：`f23925b40cba985c868bfc30e176c2384a3a06fd`（文档与配方修复），workflow
-  的 token 修复将作为下一次提交推送并重新触发。下一次运行仍用 `prelink=false`，
-  应先核对 `PONG_BUILD_RESULT.json`、`build-*.log` 和上传的
-  `mach.development.pong`；原生内核绿后再单独验证 `prelink=true`。不能用离线检查
-  代替构建证据，也不能把 runner 排队/取消写成编译失败或成功。
+- token 修复提交为 `8a1f28f3d0c37bd5291c4c2edc06be588151ab61`，其 `ios27-check`
+  run **52533004812** 成功；随后按 `prelink=false` 调度的 run **52533028444**
+  等待 `macos-26` 满 15 分钟未分配 runner，被 GitHub 取消（`cancelled`，无步骤执行）。
+  给 workflow 增加 runner 选择（默认 `macos-26`，可选 `macos-15`，并发组区分 runner）的
+  提交为 `3d72dc65012b262a9a92a9c68ed64baad6752cb3`，`ios27-check` run **52535805431**
+  成功。尝试 `macos-15` 的 run **52535831026** 同样在 15 分钟排队后被取消、未执行步骤。
+  因此 token 修复后的内核编译结果尚未获得；当前阻塞是 GitHub-hosted macOS runner 容量，
+  不是又一个新的源码错误，也不能据此判定编译成功。
+- 下一次仍用默认 `runner=macos-26`、`prelink=false` 重试；成功后在 runner 上核对
+  `PONG_BUILD_RESULT.json`、`build-*.log` 和上传的 `mach.development.pong`，再验证
+  `prelink=true`。不能用离线检查代替构建证据，也不能把 runner 排队/取消写成编译失败
+  或成功。
 
 | 版本 | 已观察到的结果 | 结论边界 |
 |---|---|---|
