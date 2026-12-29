@@ -65,7 +65,7 @@ def install(unixnu, soc):
         raise RuntimeError('Unrecognized local.toml tables retained; adapt them before writing overrides')
     entries = { (x['kind'], x['name']): x for x in doc.get('source', []) }
     paths = [('soc', 'sm8475', soc), ('kit', 'PongPlatform24', ROOT)]
-    paths += [('refer', x['name'], ROOT / 'refer/ipados18' / x['ref'])
+    paths += [('refer', x['name'], ROOT / 'refer/ios27' / x['ref'])
               for x in tomllib.loads((ROOT / 'feeds.toml').read_text())['source'] if x['kind'] == 'refer']
     for kind, name, path in paths:
         entries[(kind, name)] = dict(kind=kind, name=name, local=str(path))

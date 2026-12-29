@@ -26,11 +26,11 @@ import pong_paths
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--cpus', type=int, choices=range(1, 9), default=1)
-    parser.add_argument('--kernel', type=Path, default=DEVICE / 'out/ipados18/kernel/mach.development.pong')
-    parser.add_argument('--result', type=Path, default=DEVICE / 'out/ipados18/kernel/PONG_BUILD_RESULT.json')
+    parser.add_argument('--kernel', type=Path, default=DEVICE / 'out/ios27/kernel/mach.development.pong')
+    parser.add_argument('--result', type=Path, default=DEVICE / 'out/ios27/kernel/PONG_BUILD_RESULT.json')
     parser.add_argument('--loader', type=Path, default=DEVICE / 'mac-build/darwinboot24/DarwinBoot24.efi')
     parser.add_argument('--template', type=Path, default=pong_paths.boot_template())
-    parser.add_argument('--output-dir', type=Path, default=DEVICE / 'out/ipados18/boot')
+    parser.add_argument('--output-dir', type=Path, default=DEVICE / 'out/ios27/boot')
     parser.add_argument('--fat-mib', type=int, default=32)
     parser.add_argument('--window-size', type=lambda value: int(value, 0), default=0x10000000,
                         help='RAM bytes for DarwinBoot to allocate from real UEFI conventional memory')
@@ -67,7 +67,7 @@ def main():
     if not args.skip_image_verification:
         if not report.get('build_complete'):
             raise ValueError('Kernel build is not complete')
-        if report.get('profile') == 'Pong-iPadOS18-22H374-Darwin24':
+        if report.get('profile') == 'Pong-iOS27-22H374-Darwin24':
             recorded = report.get('kernel') or {}
             if recorded.get('bytes') not in (None, len(kernel)):
                 raise ValueError('Kernel length does not match the Darwin 24 build result')
@@ -134,7 +134,7 @@ def main():
     }, sort_keys=True, separators=(',', ':')).encode() + b'\n'
     manifest_path = payload / 'pong-boot-manifest.json'
     manifest_path.write_bytes(boot_manifest)
-    subprocess.run([sys.executable, str(DEVICE / 'scripts/make-pong-adt-ipados18.py'),
+    subprocess.run([sys.executable, str(DEVICE / 'scripts/make-pong-adt-ios27.py'),
         '--cpus', str(args.cpus),
         '--dram-size', '0x300000000', '--window-size', hex(args.window_size),
         '--output', str(payload / 'kernel.macho.adt'),

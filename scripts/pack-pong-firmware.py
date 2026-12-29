@@ -11,7 +11,7 @@ Example, after extracting the phone's partitions:
     python3 scripts/pack-pong-firmware.py \
       --wifi ../private-inputs/pong-wifi-firmware \
       --audio ../private-inputs/pong-audio-inputs \
-      --adreno730 out/ipados18/firmware/adreno730 \
+      --adreno730 out/ios27/firmware/adreno730 \
       --adsp ../private-inputs/pong-power \
       --output ../private-inputs/pong-firmware.zip
 """

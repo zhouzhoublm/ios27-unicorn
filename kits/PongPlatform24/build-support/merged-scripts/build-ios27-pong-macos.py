@@ -16,7 +16,7 @@ def main():
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument('--tree',type=Path,default=pong_paths.build_tree())
     p.add_argument('--developer-dir',type=Path,default=pong_paths.developer_dir())
-    p.add_argument('--artifact-dir',type=Path,default=DEVICE/'out/ipados18/kernel')
+    p.add_argument('--artifact-dir',type=Path,default=DEVICE/'out/ios27/kernel')
     p.add_argument('--jobs',type=int,default=4)
     p.add_argument('--debug-symbols',action='store_true',help='also generate the large DWARF dSYM; ordinary kernel symbols are always retained')
     p.add_argument('--volume-layout',type=Path,default=pong_paths.volume_layout())
@@ -31,7 +31,7 @@ def main():
     refs=[r for r in tomllib.loads((DEVICE/'feeds.toml').read_text())['source'] if r['kind']=='refer']
     for ref in refs:
         override=next((s for s in overrides if s.get('kind')=='refer' and s.get('name')==ref['name']),{})
-        src=Path(override['local']).expanduser() if override.get('local') else DEVICE/'refer/ipados18'/ref['ref']
+        src=Path(override['local']).expanduser() if override.get('local') else DEVICE/'refer/ios27'/ref['ref']
         if not src.is_absolute():src=DEVICE/src
         rev=subprocess.check_output(['git','rev-parse','HEAD'],cwd=src,text=True).strip()
         if rev!=ref['commit']:raise RuntimeError(f'Wrong source revision for {ref["name"]}')
@@ -40,7 +40,7 @@ def main():
     (tree/'scripts').mkdir(exist_ok=True)
     for name in ('build-firehose.sh','prepare-xnu-source.py'):
         shutil.copyfile(DEVICE/'scripts'/name,tree/'scripts'/name)
-    shutil.copyfile(DEVICE/'scripts/build-xnu-ipados18.sh',tree/'scripts/build-xnu-ipados18.sh')
+    shutil.copyfile(DEVICE/'scripts/build-xnu-ios27.sh',tree/'scripts/build-xnu-ios27.sh')
     link(DEVICE/'patches/xnu-ipados27',tree/'patches/xnu')
     (tree/'build').mkdir(exist_ok=True);(tree/'.cache').mkdir(exist_ok=True)
     env={k:v for k,v in os.environ.items() if not k.startswith(('XNU_','UNIXNU_'))}
@@ -64,7 +64,7 @@ def main():
         env['UNIXNU_'+prefix+'_TAG']=ref['ref'];env['UNIXNU_'+prefix+'_COMMIT']=ref['commit']
         if ref['name']=='xnu':
             for key in ('darwin','version','driverkit_tag','trustcache_tag'):env['UNIXNU_'+('XNU_'+key if key in ('darwin','version') else key).upper()]=ref[key]
-    config_path=a.config_path or DEVICE/'configs/pong_ipados18_defconfig'
+    config_path=a.config_path or DEVICE/'configs/pong_ios27_defconfig'
     for line in config_path.read_text().splitlines():
         if line.startswith('CONFIG_XNU_'):
             key,value=line.removeprefix('CONFIG_').split('=',1);env[key]={'y':'1','n':'0'}.get(value,value.strip('"'))
@@ -106,7 +106,7 @@ def main():
     if a.prepare_only:print(tree);return
     stamp=datetime.datetime.now(datetime.timezone.utc).strftime('%Y%m%dT%H%M%SZ');log=tree.parent/f'build-{stamp}.log'
     print('Building Pong iOS 27 / Darwin 25; log:',log,flush=True)
-    with log.open('w') as f:r=subprocess.run(['bash','scripts/build-xnu-ipados18.sh'],cwd=tree,env=env,stdout=f,stderr=subprocess.STDOUT)
+    with log.open('w') as f:r=subprocess.run(['bash','scripts/build-xnu-ios27.sh'],cwd=tree,env=env,stdout=f,stderr=subprocess.STDOUT)
     report.update(returncode=r.returncode,log=str(log));result.write_text(json.dumps(report,indent=2)+'\n')
     if r.returncode:raise SystemExit(f'Build failed; log retained: {log}')
     kernel=tree/'build/xnu/ios-obj/DEVELOPMENT_ARM64_PONG/mach.development.pong'

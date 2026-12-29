@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Write the userdata image from the SHNGROOT layout prepare-ipados18-ufs-layout.py made.
+"""Write the userdata image from the SHNGROOT layout prepare-ios27-ufs-layout.py made.
 
 The device installer streams each window to its offset in /dev/block/sda13 and
 commits the 4 KiB directory last. This script produces the same bytes as one
@@ -114,7 +114,7 @@ def main():
     parser.add_argument('--layout', type=Path, required=True,
                         help='ufs-layout.json written beside the directory')
     parser.add_argument('--header', type=Path, required=True,
-                        help='shngroot-ipados18.bin written by prepare-ipados18-ufs-layout.py')
+                        help='shngroot-ios27.bin written by prepare-ios27-ufs-layout.py')
     parser.add_argument('--output', type=Path, required=True,
                         help='image to write; must not exist. With --part-mib this name gets a '
                              '.partNN suffix on every part')

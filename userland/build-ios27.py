@@ -511,7 +511,7 @@ def jobs(root, cryptex, overlay, out, app_cryptex=None):
                           action='excluded' if reason else ('boot' if core or job.get('RunAtLoad') or job.get('KeepAlive') is True else 'on-demand'), reason=reason)
             records.append(record)
             if reason: continue
-            record['ipados18_changes'] = adapt_job18(job)
+            record['ios27_changes'] = adapt_job18(job)
             selected.add(label)
             if core:
                 job.pop('_LimitLoadToDeviceTree', None)
@@ -1133,7 +1133,7 @@ def prepare(a):
                  'skipIgnition dyld_flags=0x8', 'a writable Data device or pre-mounted /private/var'],
                  phone_written=False)
     dump(out / 'build-plan.json', state)
-    for source, name in ((a.os_image, 'pong-ipados18-system.cdr'), (a.data_image, 'pong-ipados18-data.cdr')):
+    for source, name in ((a.os_image, 'pong-ios27-system.cdr'), (a.data_image, 'pong-ios27-data.cdr')):
         dest = out / name
         if not dest.exists():
             if source.suffix == '.sparseimage':
@@ -1147,7 +1147,7 @@ def prepare(a):
 
 def os_copy(out, updating=True):
     """Use the tracked writable OS while retaining the last raw base."""
-    raw = out / 'pong-ipados18-system.cdr'
+    raw = out / 'pong-ios27-system.cdr'
     tracked = storage_for(raw)
     if tracked and updating and not tracked.get('pending'):
         raise RuntimeError('begin a tracked OS update before editing the installed generation')
@@ -1171,13 +1171,13 @@ def apply(a):
     out = a.out.resolve(); plan = json.loads((out / 'build-plan.json').read_text())
     if plan['format'] != BUILD_PLAN_FORMAT: raise RuntimeError('wrong build plan')
     if (out / 'apply-complete.json').exists(): raise RuntimeError('images already modified; use a new output directory')
-    for name, source in (('pong-ipados18-system.cdr', plan['os_source']),
-                         ('pong-ipados18-data.cdr', plan['data_source'])):
+    for name, source in (('pong-ios27-system.cdr', plan['os_source']),
+                         ('pong-ios27-data.cdr', plan['data_source'])):
         target = out / name
         if not target.is_file() or target.is_symlink() or target.samefile(source):
             raise RuntimeError('refusing non-copy target: ' + str(target))
     root = out / 'system-mount'
-    device = attach(out / 'pong-ipados18-system.cdr', root)
+    device = attach(out / 'pong-ios27-system.cdr', root)
     try:
         if file_sha(root / 'sbin/launchd') != plan['apple_sha256']['sbin/launchd']:
             raise RuntimeError('launchd does not match source 22H374')
@@ -1228,7 +1228,7 @@ def apply(a):
     finally:
         run(['hdiutil', 'detach', device])
     data = out / 'data-mount'
-    device = attach(out / 'pong-ipados18-data.cdr', data)
+    device = attach(out / 'pong-ios27-data.cdr', data)
     try:
         merge_tree(out / 'data-root', data)
         metadata = json.loads((out / 'data-metadata.json').read_text())
@@ -1277,10 +1277,10 @@ def rebuild_data(a):
     if plan.get('format') != BUILD_PLAN_FORMAT:
         raise RuntimeError('matching 22H374 prepared userland required')
     source = Path(plan['data_source']).resolve()
-    target = out / 'pong-ipados18-data.cdr'
+    target = out / 'pong-ios27-data.cdr'
     if target.is_symlink() or source == target or (target.exists() and target.samefile(source)):
         raise RuntimeError('independent Data copy required')
-    candidate = out / 'pong-ipados18-data-rebuild.cdr'
+    candidate = out / 'pong-ios27-data-rebuild.cdr'
     if candidate.exists(): raise RuntimeError('unfinished Data candidate already exists')
     # UDTO emits the actual disk bytes, including GPT and the APFS container;
     # the sparseimage storage file itself is not a device-ready disk image.
@@ -1318,7 +1318,7 @@ def reset_data(a):
 
     Recreate from the original host-created empty APFS template. Do not rely
     on mounting or repairing the old copy. The phone remains unchanged until
-    install-ipados18-ufs.py --windows Data. Releasing the replaceable local
+    install-ios27-ufs.py --windows Data. Releasing the replaceable local
     copy first avoids requiring another 8 GiB of temporary host storage.
     """
     if os.geteuid() != 0: raise RuntimeError('reset_data requires system authentication')
@@ -1326,7 +1326,7 @@ def reset_data(a):
     plan = json.loads((out / 'build-plan.json').read_text())
     if plan['version'].get('ProductBuildVersion') != SOURCE_BUILD:
         raise RuntimeError('matching 22H374 prepared Data required')
-    target = out / 'pong-ipados18-data.cdr'
+    target = out / 'pong-ios27-data.cdr'
     original = Path(plan['data_source']).resolve()
     if target.is_symlink() or target.resolve() == original or (target.exists() and target.samefile(original)):
         raise RuntimeError('only the port-owned Data copy may be cleared')
@@ -1685,13 +1685,13 @@ def finish(a):
     out = a.out.resolve(); plan = json.loads((out / 'build-plan.json').read_text())
     if not (out / 'apply-complete.json').exists(): raise RuntimeError('apply has not completed')
     if not VERIFY_IMAGES:
-        packed = out / 'pong-ipados18-data.packed'
-        pack_data(out / 'pong-ipados18-data.cdr', packed)
-        tracked = storage_for(out / 'pong-ipados18-system.cdr')
+        packed = out / 'pong-ios27-data.packed'
+        pack_data(out / 'pong-ios27-data.cdr', packed)
+        tracked = storage_for(out / 'pong-ios27-system.cdr')
         files = {name: {'bytes': (out / name).stat().st_size} for name in
-                 ('pong-ipados18-system.cdr', 'pong-ipados18-data.cdr', 'pong-ipados18-data.packed')}
+                 ('pong-ios27-system.cdr', 'pong-ios27-data.cdr', 'pong-ios27-data.packed')}
         if tracked:
-            files['pong-ipados18-system.cdr'] = dict(path=tracked['image'],
+            files['pong-ios27-system.cdr'] = dict(path=tracked['image'],
                 bytes=tracked['logical_bytes'], storage='sparsebundle; raw cdr retained as earlier base')
         result=dict(build=SOURCE_BUILD, data_backend='ufs', image_verification='skipped by request',
                     device_boot_verified=False, static_init_signature=plan.get('static_init_signature'),
@@ -1699,7 +1699,7 @@ def finish(a):
         dump(out/'result.json',result)
         print(json.dumps(result,indent=2))
         return
-    c = apfs.Container(str(out / 'pong-ipados18-system.cdr')); v = apfs.pick_volume(c, None)
+    c = apfs.Container(str(out / 'pong-ios27-system.cdr')); v = apfs.pick_volume(c, None)
     def content(path):
         found = v.lookup(path)
         if not found: raise RuntimeError('missing image path: ' + path)
@@ -1721,7 +1721,7 @@ def finish(a):
         if inode.owner != 0 or inode.group != 0 or inode.contents() != p.read_bytes():
             raise RuntimeError('launchd job ownership/content mismatch: ' + p.name)
     system_uuid = apfs._uuid(v.vol_uuid); c.close()
-    data_path = out / 'pong-ipados18-data.cdr'
+    data_path = out / 'pong-ios27-data.cdr'
     c = apfs.Container(str(data_path)); v = apfs.pick_volume(c, None)
     data_uuid = apfs._uuid(v.vol_uuid)
     for path, (mode, uid, gid) in json.loads((out / 'data-metadata.json').read_text()).items():
@@ -1735,7 +1735,7 @@ def finish(a):
     if migration['LastSystemVersion'] != SOURCE_BUILD or ino.owner != 501:
         raise RuntimeError('Data version/ownership mismatch')
     c.close()
-    packed = out / 'pong-ipados18-data.packed'
+    packed = out / 'pong-ios27-data.packed'
     pack_data(data_path, packed)
     result = {'os_volume_uuid': system_uuid, 'data_volume_uuid': data_uuid,
               'original_launchd_preserved': True, 'original_dyld_and_SystemVersion_preserved': True,
@@ -1747,11 +1747,11 @@ def finish(a):
               'Data_metadata_entries': len(json.loads((out / 'data-metadata.json').read_text())),
               'native_APFS_readback': 'passed',
               'device_boot_verified': False, 'files': {}}
-    for name in ('pong-ipados18-system.cdr', 'pong-ipados18-data.cdr', 'pong-ipados18-data.packed'):
+    for name in ('pong-ios27-system.cdr', 'pong-ios27-data.cdr', 'pong-ios27-data.packed'):
         p = out / name
         result['files'][name] = {'bytes': p.stat().st_size, 'sha256': sha(p)}
     packed_sha = packed_digest(packed)
-    if packed_sha != result['files']['pong-ipados18-data.cdr']['sha256']:
+    if packed_sha != result['files']['pong-ios27-data.cdr']['sha256']:
         raise RuntimeError('PackedRAMDisk reconstruction does not match Data')
     result['packed_Data_roundtrip_sha256'] = packed_sha
     dump(out / 'result.json', result)

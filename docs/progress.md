@@ -67,11 +67,38 @@
   修复提交 `a9d1592e4db5c52372b487af173d353d4386eaec` 在 workflow 中显式检出
   `IOStorageFamily-323` 并校验提交 `1b96f8f04b9dff4dc0277ac43625bf694e62c5aa`
   （仅用于 NativeUfs 绑定头，XNU feed 仍是 337）。
-- 修复后的新 run **52540838276**（14:25 UTC，`macos-26`、`prelink=false`）在最后核对时
-  为 `queued`；`ios27-check` run **52538741149** 对 `05f591cd` 成功，修复提交的检查
-  随 push 触发。下一步仍是拿到 runner 并核对 `PONG_BUILD_RESULT.json`、`build-*.log`
-  和上传的 `mach.development.pong`，原生内核绿后再单独验证 `prelink=true`。不能用
-  离线检查代替构建证据，也不能把 runner 排队/取消写成编译失败或成功。
+- run **52540838276**（14:25 UTC，`macos-26`、`prelink=false`）已拿到 runner：
+  步骤 1–14 成功（包括新加的 `IOStorageFamily-323` 头文件步骤、XNU 补丁和头文件恢复、
+  ArmDTPlatform/ArmCpu 编译）。步骤 15 在 `prepare-ipados18-storage.py` 失败，
+  缺少 `apple/ipados18-22H374/components/kernelcache.release.ipad7c.decompressed/...`。
+  这不是缺一个随便的占位文件：NativeUfs 绑定必须从匹配的 iPhone17,1 **24A446**
+  kernelcache 推导 `IOBlockStorageDevice` 绑定，不能拿 iPadOS 18 的旧 kernelcache 充数。
+- 随后做了两件事（尚未在 runner 重跑）：
+  1. **命名不是唯一问题**：这些脚本确实是从 iPadOS 18 流水线继承、带有旧 22H374/
+     iPad7c 默认值的实现，不只是名字难听。已将活动构建链和相关脚本中的显式
+     `ipados18` 标识统一改名为 `ios27`：`build-xnu-ios27.sh`、
+     `build-ios27-pong-macos.py`、`build-pong-ufs-ios27-macos.py`、
+     `prepare-ios27-storage.py`、`prepare-ios27-components.py`、
+     `decompress-ios27-kernelcache.py`、`bind-ios27-storage.py` 等；缓存目录改为
+     `refer/ios27`（不再是旧名）。同时把 `build-xnu-ios27.sh` 的 fallback 默认
+     从 XNU 11417/Darwin 24 改为 XNU 12377/Darwin 25.5；`prepare-ios27-storage.py`
+     默认读取 `apple/ios27-24A446/components/kernelcache.release.iphone17.decompressed/
+     kernelcache.release.iphone17.decompressed`，报告 `build=24A446`、`darwin=25.5.0`。
+  2. workflow 新增从 board URL **按需提取 iPhone17,1 24A446 的 KernelCache 成员**，
+     校验 BuildManifest 的版本/构建/产品/设备类后解压到上述新路径；这只取该组件，
+     不下载整包 IPSW，也不访问手机。另删除了唯一仍以 `ipados18` 命名的旧 GPU 策略补丁
+     及一处指向已删除 `migration/ipados18` 文档的失效引用。
+- 仍保留的旧内容边界：`patches/mesa`、`patches/metal2vulkan` 中还有面向 22H374/iOS 16
+  的旧 GPU 补丁，`userland/` 中有 `*18` 后缀的运行时文件/符号；它们没有被 kernel-macos
+  选中，不能当作 iOS 27 已验证代码。目录/符号层面的 `Pong*`、`*18` ABI 兼容名会在后续
+  GPU/用户态移植时再处理，当前先把内核构建链的显式 `ipados18` 名称和旧默认值清干净。
+- 本轮改名后的本地静态检查已重跑通过：`scripts/check.py`、`compileall`（scripts/kits/
+  userland）、workflow YAML 解析、Git Bash 对全部 9 个脚本级 `.sh` 的 `bash -n`。
+  上一次 `kernel-macos` 的完整编译仍未通过。下一次需重新触发
+  `runner=macos-26`、`prelink=false`，核对
+  `PONG_BUILD_RESULT.json`、`build-*.log` 和 `mach.development.pong`；原生内核绿后再
+  验证 `prelink=true`。不能用离线检查代替构建证据，也不能把 runner 排队/取消写成
+  编译成功或失败。
 
 | 版本 | 已观察到的结果 | 结论边界 |
 |---|---|---|

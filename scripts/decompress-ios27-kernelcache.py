@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Extract the LZFSE payload from a 22H374 IM4P kernelcache and decompress it.
+"""Extract the LZFSE payload from the iOS 27.0.1 (24A446) IM4P kernelcache and decompress it.
 
 The KernelCache member is a plain IM4P (tag type krnl). Its payload is an
 ASN.1 OCTET STRING whose bytes start with b'bvx2'. That is LZFSE, not LZSS

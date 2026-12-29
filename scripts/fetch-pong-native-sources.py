@@ -15,7 +15,7 @@ def main():
         if source['kind'] != 'refer':
             continue
         override = next((s for s in overrides if s.get('kind') == 'refer' and s.get('name') == source['name']), {})
-        path = Path(override['local']).expanduser() if override.get('local') else ROOT / 'refer/ipados18' / source['ref']
+        path = Path(override['local']).expanduser() if override.get('local') else ROOT / 'refer/ios27' / source['ref']
         if not path.is_absolute(): path = ROOT / path
         sources.append(dict(input=source['name'], git=source['git'], commit=source['commit'],
                             path=path.resolve(), required=[]))

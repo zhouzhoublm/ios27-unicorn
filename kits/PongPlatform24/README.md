@@ -8,7 +8,7 @@ The name is historical; it is not an upstream Adreno740 or WCN7850 claim.
 The actual hardware sources and build helpers are found in the device
 repository's `drivers/`, `patches/` and `scripts/`. External driver source
 checkouts are documented in [drivers/README.md](../../drivers/README.md).
-Some imported script filenames still contain `ipados18`; those are
+Some imported script filenames still contain `ios27`; those are
 compatibility names, not a selected OS baseline.
 
 `build-kernel.py` runs `scripts/build-pong-profile-kernel.py` from

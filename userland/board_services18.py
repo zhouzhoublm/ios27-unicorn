@@ -161,7 +161,7 @@ def main():
         parser.error('--prepared and --record required for staging')
     if os.geteuid() != 0:
         raise RuntimeError('system authentication required to edit the local OS copy')
-    spec = importlib.util.spec_from_file_location('pong_runtime', Path(__file__).with_name('build-ipados18.py'))
+    spec = importlib.util.spec_from_file_location('pong_runtime', Path(__file__).with_name('build-ios27.py'))
     runtime = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(runtime)
     root = args.prepared / 'system-mount'

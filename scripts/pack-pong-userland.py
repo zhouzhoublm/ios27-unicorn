@@ -2,7 +2,7 @@
 """Pack a locally prepared 22H374 userland into the archive a CI run expects.
 
 A local build reads the prepared userland straight out of the directory that
-`userland/build-ipados18.py prepare/apply/finish` filled in. This script turns
+`userland/build-ios27.py prepare/apply/finish` filled in. This script turns
 that directory, plus the SystemOS image `userland/build-systemos18.py` writes
 somewhere else, into one archive with the layout the workflow stages, so the
 same inputs can be handed to a GitHub Actions run without putting any Apple
@@ -12,7 +12,7 @@ Example, after finishing a prepared userland locally:
 
     python3 scripts/pack-pong-userland.py \
       --prepared ../private-inputs/22H374/prepared \
-      --systemos out/ipados18/systemos/pong-ipados18-systemos.cdr \
+      --systemos out/ios27/systemos/pong-ios27-systemos.cdr \
       --output ../private-inputs/pong-userland.zip
 
 Nothing is copied: the two records and three images go into the archive at the
@@ -26,8 +26,8 @@ import zipfile
 from pathlib import Path
 
 RECORDS = ('result.json', 'apply-complete.json')
-IMAGES = ('pong-ipados18-system.cdr', 'pong-ipados18-data.cdr')
-SYSTEMOS = 'pong-ipados18-systemos.cdr'
+IMAGES = ('pong-ios27-system.cdr', 'pong-ios27-data.cdr')
+SYSTEMOS = 'pong-ios27-systemos.cdr'
 
 
 def check_file(path, what):
@@ -43,9 +43,9 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__,
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument('--prepared', type=Path, required=True,
-                        help='the directory build-ipados18.py finish wrote: result.json, '
-                             'apply-complete.json, pong-ipados18-system.cdr and '
-                             'pong-ipados18-data.cdr')
+                        help='the directory build-ios27.py finish wrote: result.json, '
+                             'apply-complete.json, pong-ios27-system.cdr and '
+                             'pong-ios27-data.cdr')
     parser.add_argument('--systemos', type=Path, required=True,
                         help='the .cdr build-systemos18.py wrote')
     parser.add_argument('--output', type=Path, required=True,
@@ -72,7 +72,7 @@ def main():
     if storage.is_file() and json.loads(storage.read_text()).get('ready'):
         raise SystemExit('refusing to pack: os-storage.json records a tracked sparsebundle OS '
                          'generation, and the layout script sizes the raw image. Finish the '
-                         'generation first, or pass the plain pong-ipados18-system.cdr.')
+                         'generation first, or pass the plain pong-ios27-system.cdr.')
     output = args.output.expanduser().resolve()
     output.parent.mkdir(parents=True, exist_ok=True)
     written = []

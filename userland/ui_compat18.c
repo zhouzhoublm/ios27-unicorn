@@ -2035,7 +2035,7 @@ __attribute__((constructor)) static void pong_ui18_start(void)
         !strcmp(name,"WallpaperSettingsIntents");
     wallpaper_process=boot_option("pong_wallpaper_catalog_override=1") && wallpaper_paths_process;
     (void)dup2(2,1);setvbuf(stdout,NULL,_IONBF,0);setvbuf(stderr,NULL,_IONBF,0);
-    fprintf(stderr,"Pong iPadOS18 adapter: %s (22H374)\n",name);
+    fprintf(stderr,"Pong iOS27 adapter: %s (22H374)\n",name);
     if(!strcmp(name,"wifid")) {
         if(boot_option("pong_boot_snapshot=1"))pong_boot_snapshot_start(name);
         return;

@@ -4,12 +4,12 @@
 # 三处修正，都只改 UniXNU 检出里的脚本，不改 XNU 源码：
 #
 # 1. scripts/build-xnu-4k-baseline.sh: MACHINE_CONFIGS=BCM2837 -> PONG
-#    （config/MASTER.arm64.pong 由 patches/xnu-ipados18/0001-pong-darwin24.patch 加入）
+#    （config/MASTER.arm64.pong 由 patches/xnu-ios27/0001-pong-darwin24.patch 加入）
 #
 # 2. scripts/build-xnu-4k-baseline.sh: 给 vm_unix.o 单独打开 -DVM_UNSAFE_TYPES
 #    installhdrs 是带该宏生成的（导出头里 mach_vm_*_ut 为 union），但内核编译没带，
 #    vm_unix.c 因此有 12 处类型不匹配。pong/thor 官方构法（kits/PongPlatform24/
-#    build-support/merged-scripts/build-xnu-ipados18.sh:666）正是只对 vm_unix.o 打开。
+#    build-support/merged-scripts/build-xnu-ios27.sh:666）正是只对 vm_unix.o 打开。
 #
 # 3. scripts/unixnu/kernel.py: 编译记录路径 DEVELOPMENT_ARM64_BCM2837 -> PONG
 #    框架用这个文件的路径判断"是否已有一次编译记录"，进而决定要不要跑 bootstrap pass。

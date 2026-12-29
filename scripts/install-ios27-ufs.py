@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Write prepared iPadOS18 windows in REC, committing SHNGROOT last. No readback."""
+"""Write prepared iOS27 windows in REC, committing SHNGROOT last. No readback."""
 import argparse,json,os,struct,subprocess,sys,zlib
 import sys
 from pathlib import Path
@@ -9,24 +9,24 @@ import pong_paths
 sys.path.insert(0,str(ROOT/'tools'))
 from sparsebundle import LogicalImage,snapshot,storage_for
 p=argparse.ArgumentParser(description=__doc__)
-p.add_argument('--layout',type=Path,default=ROOT/'out/ipados18/ufs/ufs-layout.json')
+p.add_argument('--layout',type=Path,default=ROOT/'out/ios27/ufs/ufs-layout.json')
 p.add_argument('--boot-image',type=Path,required=True)
 p.add_argument('--adb',type=Path,default=pong_paths.adb())
 p.add_argument('--serial',required=True);p.add_argument('--port',type=int,default=5038)
-p.add_argument('--output-dir',type=Path,default=ROOT/'out/ipados18/install')
+p.add_argument('--output-dir',type=Path,default=ROOT/'out/ios27/install')
 p.add_argument('--chunk-mib',type=int,default=512);p.add_argument('--resume',action='store_true')
 p.add_argument('--windows',nargs='+',choices=('OS','SystemOS','Data'),help='update only these windows without changing the existing layout')
 p.add_argument('--stream-compression',choices=('none','gzip'),default='none')
-p.add_argument('--os-delta',type=Path,help='tracked OS bands from prepare-ipados18-os-delta.py')
+p.add_argument('--os-delta',type=Path,help='tracked OS bands from prepare-ios27-os-delta.py')
 a=p.parse_args()
-if not a.boot_image.is_file():raise SystemExit('Build the iPadOS18 boot image before installing its system windows')
+if not a.boot_image.is_file():raise SystemExit('Build the iOS27 boot image before installing its system windows')
 boot_result=a.boot_image.parent/'PONG_BUILD_RESULT.json'
 boot_manifest=a.boot_image.parent/'stage/EFI/UniXNU/pong-boot-manifest.json'
-if not boot_result.is_file() or not boot_manifest.is_file():raise SystemExit('A completed iPadOS18 boot package is required before writing')
+if not boot_result.is_file() or not boot_manifest.is_file():raise SystemExit('A completed iOS27 boot package is required before writing')
 boot=json.loads(boot_result.read_text());manifest=json.loads(boot_manifest.read_text())
-if boot.get('profile')!='Pong-iPadOS18-22H374-Darwin24' or not boot.get('build_complete') or 'pong_build=ipados18-22H374' not in manifest.get('boot_args','').split():raise SystemExit('Boot package metadata does not select the 22H374 port')
+if boot.get('profile')!='Pong-iOS27-22H374-Darwin24' or not boot.get('build_complete') or 'pong_build=ios27-22H374' not in manifest.get('boot_args','').split():raise SystemExit('Boot package metadata does not select the 22H374 port')
 if not 16<=a.chunk_mib<=1024:raise SystemExit('Use 16..1024 MiB transfer chunks')
-layout=json.loads(a.layout.read_text());header=a.layout.parent/'shngroot-ipados18.bin'
+layout=json.loads(a.layout.read_text());header=a.layout.parent/'shngroot-ios27.bin'
 delta=json.loads(a.os_delta.read_text()) if a.os_delta else None
 os_window=next(w for w in layout['windows'] if w['name']=='OS')
 tracked=storage_for(os_window['image'])
@@ -89,7 +89,7 @@ else:
                revision=delta['revision'],logical_os_bytes=os_window['size'],
                planned_transfer_bytes=delta['transfer_bytes'],completed_ranges={})
 def save():record.write_text(json.dumps(state,indent=2)+'\n')
-save();chunk=a.chunk_mib*1024**2;scratch=a.output_dir/'transfer.part';remote='/tmp/pong-ipados18.part'
+save();chunk=a.chunk_mib*1024**2;scratch=a.output_dir/'transfer.part';remote='/tmp/pong-ios27.part'
 for w in layout['windows']:
  if a.windows and w['name'] not in a.windows:continue
  ranges=delta['ranges'] if delta else [[0,w['size']]]
@@ -134,12 +134,12 @@ for w in layout['windows']:
     print(f'{w["name"]}: {state["completed"][w["name"]]}/{total} bytes committed',flush=True)
 scratch.unlink(missing_ok=True)
 if not delta:
- run(cmd+['push',str(header),'/tmp/pong-ipados18-header.bin'])
- shell(f'dd if=/tmp/pong-ipados18-header.bin of={target} bs=4096 count=1 conv=notrunc,fsync status=none && sync')
+ run(cmd+['push',str(header),'/tmp/pong-ios27-header.bin'])
+ shell(f'dd if=/tmp/pong-ios27-header.bin of={target} bs=4096 count=1 conv=notrunc,fsync status=none && sync')
 else:shell('sync')
 state['state']='complete'
 if tracked and (not a.windows or 'OS' in a.windows):state['os_generation_complete']=True
-save();print('iPadOS18 '+','.join(a.windows or ['OS','SystemOS','Data'])+' installed; no image hashes or readback performed')
+save();print('iOS27 '+','.join(a.windows or ['OS','SystemOS','Data'])+' installed; no image hashes or readback performed')
 if tracked and (not a.windows or 'OS' in a.windows):
  tracked.pop('record',None);tracked.update(last_install=str(record.resolve()),pending=None,
                                            revision=delta['revision'] if delta else a.output_dir.name)

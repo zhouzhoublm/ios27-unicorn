@@ -100,7 +100,7 @@ def main():
         if name=='OS':
             struct.pack_into('<QQ',header,at+32,start,size);header[at+56:at+88]=bytes(32)
     header[4064:]=hashlib.sha256(header[:4064]).digest()
-    local=a.output_dir/'shngroot-ipados18.bin';local.write_bytes(header)
+    local=a.output_dir/'shngroot-ios27.bin';local.write_bytes(header)
     subprocess.run(cmd+['push',str(local),'/tmp/pong-rootful-directory.bin'],check=True)
     shell(f'dd if=/tmp/pong-rootful-directory.bin of={target} bs=4096 count=1 conv=notrunc,fsync status=none && sync')
     state.update(state='complete',os_generation_complete=True,boot_performed=False);save()

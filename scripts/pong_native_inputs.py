@@ -22,12 +22,12 @@ def input_path(name):
         'storage_source': ('PONG_STORAGE_HEADERS',),
     }
     defaults = {
-        'sheng_source': ROOT / 'refer/ipados18/UniXNU-sheng',
-        'wifi_shared': ROOT / 'refer/ipados18/Ath12kWifi',
-        'wifi_linux': ROOT / 'refer/ipados18/linux-7.0.14',
-        'wifi_firmware': ROOT / 'out/ipados18/firmware/qca6490',
-        'audio_container': ROOT / 'out/ipados18/firmware/audio/tfa98xx.cnt',
-        'storage_source': ROOT / 'refer/ipados18/IOStorageFamily-323',
+        'sheng_source': ROOT / 'refer/ios27/UniXNU-sheng',
+        'wifi_shared': ROOT / 'refer/ios27/Ath12kWifi',
+        'wifi_linux': ROOT / 'refer/ios27/linux-7.0.14',
+        'wifi_firmware': ROOT / 'out/ios27/firmware/qca6490',
+        'audio_container': ROOT / 'out/ios27/firmware/audio/tfa98xx.cnt',
+        'storage_source': ROOT / 'refer/ios27/IOStorageFamily-323',
     }
     selected = next((os.environ[k] for k in variables[name] if os.environ.get(k)), None)
     path = Path(selected or options().get(name, defaults[name])).expanduser()

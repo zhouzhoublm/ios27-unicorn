@@ -27,7 +27,7 @@ def _env(*names):
 
 def input_root():
     """Root of the fetched Apple content and other large local inputs."""
-    return _env('PONG_INPUTS', 'PONG_INPUT_ROOT') or Path('/Volumes/Untitled/Pong-iPadOS18')
+    return _env('PONG_INPUTS', 'PONG_INPUT_ROOT') or Path('/Volumes/Untitled/Pong-iOS27')
 
 
 def work_root():
@@ -35,7 +35,7 @@ def work_root():
     return _env('PONG_WORK', 'PONG_WORK_ROOT') or _env('PONG_ROOT') or Path('/Volumes/PongDev')
 
 
-def build_tree(explicit=None, name='Pong-iPadOS18-native'):
+def build_tree(explicit=None, name='Pong-iOS27-native'):
     if explicit:
         return Path(explicit).expanduser()
     return _env('PONG_BUILD_TREE') or work_root() / 'build' / name / 'tree'
@@ -60,7 +60,7 @@ def developer_dir(explicit=None):
 def volume_layout(explicit=None):
     if explicit:
         return Path(explicit).expanduser()
-    return _env('PONG_VOLUME_LAYOUT') or work_root() / 'build/Pong-iPadOS18-inputs/volume-layout.json'
+    return _env('PONG_VOLUME_LAYOUT') or work_root() / 'build/Pong-iOS27-inputs/volume-layout.json'
 
 
 def prepared_userland(explicit=None):
@@ -192,7 +192,7 @@ def storage_headers(explicit=None):
     """Apple IOStorageFamily checkout that supplies the storage ABI headers."""
     if explicit:
         return Path(explicit).expanduser()
-    return _env('PONG_STORAGE_HEADERS') or DEVICE / 'refer/ipados18/IOStorageFamily-323'
+    return _env('PONG_STORAGE_HEADERS') or DEVICE / 'refer/ios27/IOStorageFamily-323'
 
 
 def xnu_work(tree):

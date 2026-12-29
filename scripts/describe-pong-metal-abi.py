@@ -99,7 +99,7 @@ def layout(va):
 
 device=layout(a.device_class);meta=layout(ptr(a.device_class))
 if device['name']!=a.expected_class: raise RuntimeError('requested class differs: '+device['name'])
-report=dict(system='iPadOS18.7.10/22H374' if a.build=='22H374' else 'iOS16.6.1/20G81',cache_uuid=main[88:104].hex(),
+report=dict(system='iOS27.7.10/22H374' if a.build=='22H374' else 'iOS16.6.1/20G81',cache_uuid=main[88:104].hex(),
     device=device,metaclass=meta,runtime_observed=False,hardware_acceleration=False)
 a.output.parent.mkdir(parents=True,exist_ok=True)
 a.output.write_text(json.dumps(report,indent=2)+'\n')

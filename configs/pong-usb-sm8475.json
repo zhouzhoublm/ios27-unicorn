@@ -781,7 +781,7 @@
     "host_serial": "PONG-SM8475",
     "log_capture_bytes": 108518,
     "capture_seconds": 12,
-    "reference": "migration/ipados18/services135-codecs-usb-global-metal.md"
+    "reference": "historical iPadOS 18 service note, removed from the single-baseline tree"
   },
   "runtime_services136": {
     "manual_commands": [

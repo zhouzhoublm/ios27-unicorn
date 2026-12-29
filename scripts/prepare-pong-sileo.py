@@ -166,14 +166,14 @@ def install(a):
 def embed(a):
     """Install in the prepared local image copies, retaining original images."""
     import importlib.util
-    spec=importlib.util.spec_from_file_location('pong_userland18',ROOT/'userland/build-ipados18.py')
+    spec=importlib.util.spec_from_file_location('pong_userland18',ROOT/'userland/build-ios27.py')
     builder=importlib.util.module_from_spec(spec);spec.loader.exec_module(builder)
     prepared=a.prepared.resolve();runtime=a.runtime.resolve()
     plan=json.loads((prepared/'build-plan.json').read_text())
     if plan['version'].get('ProductBuildVersion')!='22H374':raise RuntimeError('22H374 required')
     info=json.loads((runtime/'helper.json').read_text())
     if info.get('runtime_path')!='/pong/init':raise RuntimeError('matching static init required')
-    data=prepared/'pong-ipados18-data.cdr'
+    data=prepared/'pong-ios27-data.cdr'
     if a.fresh_data:
         data=a.out/'PongSileoData18.sparseimage'
         if data.exists():raise RuntimeError('existing Sileo Data candidate retained')

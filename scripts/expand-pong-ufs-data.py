@@ -74,8 +74,8 @@ for i in range(struct.unpack_from('<I',header,12)[0]):
  if header[at:at+32].split(b'\0')[0]==b'Data':
   struct.pack_into('<QQ',header,at+32,a.offset,size);header[at+56:at+88]=bytes(32)
 header[4064:]=hashlib.sha256(header[:4064]).digest()
-(a.output_dir/'shngroot-ipados18.bin').write_bytes(header)
-subprocess.run(cmd+['push',str(a.output_dir/'shngroot-ipados18.bin'),'/tmp/pong-data128-directory.bin'],check=True)
+(a.output_dir/'shngroot-ios27.bin').write_bytes(header)
+subprocess.run(cmd+['push',str(a.output_dir/'shngroot-ios27.bin'),'/tmp/pong-data128-directory.bin'],check=True)
 shell('dd if=/tmp/pong-data128-directory.bin of=/dev/block/by-name/userdata bs=4096 count=1 conv=notrunc,fsync status=none && sync')
 state.update(state='complete',os_generation_complete=True,completed=dict(OS=next(w for w in new['windows'] if w['name']=='OS')['size'],Data=size),revision='services144-data128');save()
 (a.output_dir/'ufs-layout.json').write_text(json.dumps(new,indent=2)+'\n')

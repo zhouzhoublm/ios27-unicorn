@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Derive storage imports from the 22H374 kernel; never reuse 20G81 addresses."""
+"""Derive storage imports from the iOS 27.0.1 (24A446) iPhone17,1 kernelcache."""
 import argparse,json,os,re,shutil,struct,subprocess,sys
 from pathlib import Path
 DEVICE=Path(__file__).resolve().parents[1]
@@ -9,7 +9,7 @@ import pong_paths
 import native_prelink as np
 p=argparse.ArgumentParser(description=__doc__)
 p.add_argument('--tree',type=Path,required=True)
-p.add_argument('--kernel',type=Path,default=DEVICE/'apple/ipados18-22H374/components/kernelcache.release.ipad7c.decompressed/kernelcache.release.ipad7c.decompressed')
+p.add_argument('--kernel',type=Path,default=DEVICE/'apple/ios27-24A446/components/kernelcache.release.iphone17.decompressed/kernelcache.release.iphone17.decompressed')
 a=p.parse_args();out=DEVICE/'mac-build/storage-abi18';out.mkdir(parents=True,exist_ok=True)
 source=pong_paths.storage_headers()
 IOSTORAGE_323='1b96f8f04b9dff4dc0277ac43625bf694e62c5aa'
@@ -55,7 +55,7 @@ for at in range(0,len(blob)-(count+2)*8+1,8):
  if blob[at:at+16]!=bytes(16):continue
  pointers=struct.unpack_from('<'+'Q'*count,blob,at+16)
  if sum(name in known for name in methods)>count//2 and all(pointers[i]==known[name] for i,name in enumerate(methods) if name in known):matches.append((const['va']+at,pointers))
-if len(matches)!=1:raise SystemExit(f'22H374 storage interface does not match the public class: {len(matches)} candidates')
+if len(matches)!=1:raise SystemExit(f'24A446 storage interface does not match the public class: {len(matches)} candidates')
 table,pointers=matches[0]
 def branch(pc,w):
  v=w&0x3ffffff;return pc+(v-(1<<26) if v&(1<<25) else v)*4
@@ -63,12 +63,12 @@ def adrp(pc,w):
  v=((w>>5&0x7ffff)<<2)|(w>>29&3);return (pc&~4095)+(v-(1<<21) if v&(1<<20) else v)*4096
 # New kernelcache LTO can inline the abstract base constructor/destructor.
 # Their public definitions only forward to IOService; emit source thunks in
-# bind-ipados18-storage.py and bind the real original vtable/metaclass.
+# bind-ios27-storage.py and bind the real original vtable/metaclass.
 x,add,ret=struct.unpack('<3I',read(pointers[7],12))
-if x&0x9f00001f!=0x90000000 or add&0xffc003ff!=0x91000000 or ret!=0xd65f03c0:raise SystemExit('22H374 storage metaclass getter layout changed')
+if x&0x9f00001f!=0x90000000 or add&0xffc003ff!=0x91000000 or ret!=0xd65f03c0:raise SystemExit('24A446 storage metaclass getter layout changed')
 meta=adrp(pointers[7],x)+(add>>10&4095)
 base=min(s['va'] for s in m['segments'] if s['name'].startswith('__PRELINK') and s['size']);fixed=0xfffffff00b000000;slide=fixed-base
 bindings={name:pointers[i]+slide for i,name in enumerate(methods) if name not in known and name!='___cxa_pure_virtual'}
 bindings.update({'__ZN20IOBlockStorageDevice10gMetaClassE':meta+slide,'__ZTV20IOBlockStorageDevice':table+slide})
-report=dict(build='22H374',darwin='24.6.0',source=str(source),method_slots=count,fixed_prelink_base=hex(fixed),bindings={k:hex(v) for k,v in bindings.items()},methods=[dict(slot=i,reference_name=n) for i,n in enumerate(methods)],image_verification='skipped by request')
-(out/'bindings-layout.json').write_text(json.dumps(report,indent=2)+'\n');print(f'Derived {len(bindings)} original storage imports from 22H374 ({count} slots)')
+report=dict(build='24A446',darwin='25.5.0',source=str(source),method_slots=count,fixed_prelink_base=hex(fixed),bindings={k:hex(v) for k,v in bindings.items()},methods=[dict(slot=i,reference_name=n) for i,n in enumerate(methods)],image_verification='skipped by request')
+(out/'bindings-layout.json').write_text(json.dumps(report,indent=2)+'\n');print(f'Derived {len(bindings)} original storage imports from 24A446 ({count} slots)')

@@ -6,14 +6,14 @@ and the OS, SystemOS and Data images. Until now a CI run was handed that
 directory as an archive built on a Mac that owns the restore. This script runs
 the chain on the runner instead, so the only input is the IPSW download URL:
 
-    download IPSW          scripts/download-ipados18-restore.py --url
-    extract components     scripts/prepare-ipados18-components.py --ipsw
-    AEA decrypt            scripts/decrypt-ipados18-aea.py --input --output
+    download IPSW          scripts/download-ios27-restore.py --url
+    extract components     scripts/prepare-ios27-components.py --ipsw
+    AEA decrypt            scripts/decrypt-ios27-aea.py --input --output
     decrypted UDIF -> raw  hdiutil convert -format UDTO
     source mounts          hdiutil attach -readonly
     SystemOS volume        hdiutil create (5 GiB APFS) + userland/build-systemos18.py
     Data volume            hdiutil create (8 GiB APFS) + hdiutil convert
-    userland               userland/build-ipados18.py prepare / apply / finish
+    userland               userland/build-ios27.py prepare / apply / finish
 
 Which component feeds which step:
 
@@ -65,7 +65,7 @@ RECORD_COMPONENTS = ('Ap,SystemVolumeCanonicalMetadata', 'SystemVolume',
                      'Cryptex1,SystemTrustCache', 'Cryptex1,SystemVolume')
 COMPONENTS = USED_COMPONENTS + RECORD_COMPONENTS
 
-# Geometry from migration/ipados18/README.zh.md: SystemOS grew from 3.69 GiB to
+# Geometry from migration/ios27/README.zh.md: SystemOS grew from 3.69 GiB to
 # 5 GiB, and Data is its own fresh 8 GiB disk rather than the iOS 16 one.
 # Size of the generated SystemOS volume, in KiB. 5 GiB is what the 22H374
 # SystemOS needs; a later release ships a larger SystemOS, and the volume has to
@@ -80,7 +80,7 @@ DETACH_ATTEMPTS = 5
 
 # Free space this chain wants before it starts. The peak is at `prepare`, which
 # holds the two raw sources and their two copies at the same time (GiB, from the
-# real component sizes in migration/ipados18/baseline and the documented OS
+# real component sizes in migration/ios27/baseline and the documented OS
 # window of 6,845,104,128 bytes):
 #
 #   --work-dir   OS raw 6.4 + Data raw 8.0 + SystemOS source 1.5 + AppOS 0.02 + SystemOS cdr 5.0
@@ -490,7 +490,7 @@ def component_paths(work, build):
     """Map component name -> extracted file from the extractor's own report."""
     progress = work / build / 'extraction-progress.json'
     if not progress.is_file():
-        fail('prepare-ipados18-components.py wrote no extraction-progress.json under ' + str(work))
+        fail('prepare-ios27-components.py wrote no extraction-progress.json under ' + str(work))
     state = json.loads(progress.read_text())
     if state.get('state') != 'extracted':
         fail('component extraction did not finish: state is %r' % state.get('state'))
@@ -554,7 +554,7 @@ def main():
     developer = args.developer or Path(subprocess.check_output(
         ['xcode-select', '-p'], text=True).strip())
     # Test the thing the build actually needs, not a guessed file layout.
-    # build-ipados18.py compiles with `xcrun --sdk iphoneos` under DEVELOPER_DIR,
+    # build-ios27.py compiles with `xcrun --sdk iphoneos` under DEVELOPER_DIR,
     # and on the macOS runner image `$DEVELOPER_DIR/usr/bin/xcrun` does not
     # exist while /usr/bin/xcrun resolves the same Xcode correctly. Asking
     # xcrun for the iPhoneOS SDK is both the real precondition and the check
@@ -602,7 +602,7 @@ def main():
     # named, and --ipsw-sha256 can only cover a file that exists locally. The
     # extractor then reads that file, so its own ZIP directory check applies.
     rec.stage('download', url=redacted(args.ipsw_url)[0])
-    downloader = ROOT / 'scripts/download-ipados18-restore.py'
+    downloader = ROOT / 'scripts/download-ios27-restore.py'
     download_argv = [sys.executable, str(downloader), '--output-dir', str(work / 'ipsw'),
                      '--jobs', str(args.jobs), '--chunk-mib', str(args.chunk_mib),
                      '--url', args.ipsw_url]
@@ -620,7 +620,7 @@ def main():
 
     # -- 2. extract the components the chain needs ------------------------
     rec.stage('extract', components=list(COMPONENTS))
-    extract_argv = [sys.executable, str(ROOT / 'scripts/prepare-ipados18-components.py'),
+    extract_argv = [sys.executable, str(ROOT / 'scripts/prepare-ios27-components.py'),
                     '--ipsw', str(ipsw), '--output-dir', str(work / args.expect_build),
                     '--expect-version', args.expect_version,
                     '--expect-build', args.expect_build,
@@ -663,18 +663,18 @@ def main():
 
     # -- 3. AEA decrypt ---------------------------------------------------
     #
-    # decrypt-ipados18-aea.py unwraps the profile-1 archive key with pyhpke and
+    # decrypt-ios27-aea.py unwraps the profile-1 archive key with pyhpke and
     # hands the raw key to /usr/bin/aea. The key is never an argument here and
     # never reaches this report.
     rec.stage('decrypt')
     os_dmg = work / 'os.dmg'
     systemos_dmg = work / 'systemos.dmg'
     rec.require('before-os-decrypt', work, os_aea.stat().st_size + 6 * GIB, 'the OS decryption')
-    rec.run('decrypt OS', [sys.executable, str(ROOT / 'scripts/decrypt-ipados18-aea.py'),
+    rec.run('decrypt OS', [sys.executable, str(ROOT / 'scripts/decrypt-ios27-aea.py'),
                            '--input', str(os_aea), '--output', str(os_dmg)])
     rec.require('before-systemos-decrypt', work, systemos_aea.stat().st_size + 2 * GIB,
                 'the SystemOS decryption')
-    rec.run('decrypt SystemOS', [sys.executable, str(ROOT / 'scripts/decrypt-ipados18-aea.py'),
+    rec.run('decrypt SystemOS', [sys.executable, str(ROOT / 'scripts/decrypt-ios27-aea.py'),
                                  '--input', str(systemos_aea), '--output', str(systemos_dmg)])
     # Two distinct 4 KiB-blocked images; a smaller one is a truncated decrypt
     # that still exited 0 and would fail much later inside hdiutil.
@@ -687,8 +687,8 @@ def main():
 
     # -- 4. OS: UDIF -> raw disk, then mount it as --os-root --------------
     #
-    # build-ipados18.py prepare copies --os-image verbatim into
-    # pong-ipados18-system.cdr, so the input has to be the raw disk already: a
+    # build-ios27.py prepare copies --os-image verbatim into
+    # pong-ios27-system.cdr, so the input has to be the raw disk already: a
     # UDIF file would be copied as a UDIF file and the userdata stage would
     # refuse it (it looks for an APFS container or a GPT at the front).
     rec.stage('os-image')
@@ -714,7 +714,7 @@ def main():
     # empty one only means the seed is the port's own directory policy.
     private_var = os_root / 'private/var'
     if not private_var.is_dir():
-        fail('%s has no private/var; build-ipados18.py seeds Data from it' % os_root)
+        fail('%s has no private/var; build-ios27.py seeds Data from it' % os_root)
     private_var_entries = sum(1 for _ in private_var.iterdir())
     # A restore's OS image carries /private/var only as the mount point for the
     # Data volume it will later mount, so an empty one is the expected shape and
@@ -749,15 +749,15 @@ def main():
     cache = systemos_source / 'System/Library/Caches/com.apple.dyld'
     cache_files = sorted(p for p in cache.glob('dyld_shared_cache_arm64*') if p.is_file())
     if len(cache_files) < 2:
-        fail('%s holds %d split arm64 shared caches; build-ipados18.py needs at least two'
+        fail('%s holds %d split arm64 shared caches; build-ios27.py needs at least two'
              % (cache, len(cache_files)))
 
     systemos_sparse = work / 'PongSystemOS18.sparseimage'
     systemos_sparse_bytes = create_apfs_image(
-        rec, systemos_sparse, SYSTEMOS_MIB, 'Pong-iPadOS18-SystemOS', 'create SystemOS volume')
+        rec, systemos_sparse, SYSTEMOS_MIB, 'Pong-iOS27-SystemOS', 'create SystemOS volume')
     rec.stage('systemos-created', image=systemos_sparse.name, bytes=systemos_sparse_bytes,
               mib=SYSTEMOS_MIB)
-    systemos_cdr = out / 'pong-ipados18-systemos.cdr'
+    systemos_cdr = out / 'pong-ios27-systemos.cdr'
     # Root for the same reason the local recipe is run with sudo: ditto has to
     # write Apple's original uid/gid onto the copy, and hdiutil needs ownership
     # enabled on both sides for that to survive.
@@ -814,10 +814,10 @@ def main():
     # -- 7. Data: a fresh 8 GiB APFS disk, as the local recipe makes ------
     #
     # The iOS 16 writable Data is not reused. prepare copies --data-image into
-    # pong-ipados18-data.cdr, so this is also converted to a raw disk first.
+    # pong-ios27-data.cdr, so this is also converted to a raw disk first.
     rec.stage('data-image')
     data_sparse = work / 'PongData18.sparseimage'
-    create_apfs_image(rec, data_sparse, DATA_MIB, 'Pong-iPadOS18-Data', 'create Data volume')
+    create_apfs_image(rec, data_sparse, DATA_MIB, 'Pong-iOS27-Data', 'create Data volume')
     data_raw = work / 'data-template.cdr'
     rec.require('before-data-convert', work, DATA_MIB * 1024 + 2 * GIB, 'the Data conversion')
     data_raw_bytes = materialize_raw(rec, data_sparse, data_raw, 'convert Data to raw')
@@ -836,7 +836,7 @@ def main():
     rec.stage('prepare')
     rec.require('before-prepare', work, os_raw_bytes + data_raw_bytes + 4 * GIB,
                 'prepare (two image copies)')
-    rec.run('prepare userland', [sys.executable, str(ROOT / 'userland/build-ipados18.py'),
+    rec.run('prepare userland', [sys.executable, str(ROOT / 'userland/build-ios27.py'),
                                  'prepare', '--out', str(out),
                                  '--os-root', str(os_root),
                                  '--os-image', str(os_raw),
@@ -845,9 +845,9 @@ def main():
                                  '--developer', str(developer),
                                  '--app-cryptex', str(appos_root)])
     rec.stage('prepared',
-              system_cdr_bytes=expect_file(out / 'pong-ipados18-system.cdr',
+              system_cdr_bytes=expect_file(out / 'pong-ios27-system.cdr',
                                            'prepare (the OS copy)', 1 << 30),
-              data_cdr_bytes=expect_file(out / 'pong-ipados18-data.cdr',
+              data_cdr_bytes=expect_file(out / 'pong-ios27-data.cdr',
                                          'prepare (the Data copy)', 1 << 20))
     # Nothing after prepare reads the three source volumes: apply and finish
     # work only on the copies under --out. Releasing them here is what keeps the
@@ -863,19 +863,19 @@ def main():
     # apply refuses a target that is the source file, so the two raw images
     # have to outlive this step; they are removed immediately afterwards.
     rec.stage('apply')
-    rec.run('apply userland', root + [str(ROOT / 'userland/build-ipados18.py'),
+    rec.run('apply userland', root + [str(ROOT / 'userland/build-ios27.py'),
                                       'apply', '--out', str(out)])
     expect_file(out / 'apply-complete.json', 'apply', 2)
 
     # -- 10. finish -------------------------------------------------------
     rec.stage('finish')
-    rec.run('finish userland', [sys.executable, str(ROOT / 'userland/build-ipados18.py'),
+    rec.run('finish userland', [sys.executable, str(ROOT / 'userland/build-ios27.py'),
                                 'finish', '--out', str(out)])
     expect_file(out / 'result.json', 'finish', 2)
 
     # -- 11. drop the intermediates ---------------------------------------
     #
-    # apply refused to treat --out/pong-ipados18-{system,data}.cdr as its own
+    # apply refused to treat --out/pong-ios27-{system,data}.cdr as its own
     # source, which needs those two raw images to have existed while it ran;
     # they are finished with now.
     attached.release_all()

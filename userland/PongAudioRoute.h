@@ -245,7 +245,7 @@ static int routePhysicalOutput(AudioObjectID plugin,AudioObjectID vad,AudioObjec
     // outer HAL success without it is not confirmation of an accepted route.
     if(!status && changed && !acceptedByNative && (!response || CFGetTypeID(response)!=CFDictionaryGetTypeID()))
         status=kAudioHardwareIllegalOperationError;
-    // iPadOS18 rejects dOut/sOut writes with 'nope'. Its own route graph,
+    // iOS27 rejects dOut/sOut writes with 'nope'. Its own route graph,
     // not the desktop HAL default selectors, owns session output and gain.
     UInt32 volume=0;bytes=sizeof(volume);
     property=(AudioObjectPropertyAddress){'vcsp',kAudioObjectPropertyScopeOutput,0};

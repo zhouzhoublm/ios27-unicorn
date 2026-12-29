@@ -70,7 +70,7 @@ exit 0
 
 def compile_refresh(runtime,developer):
     runtime.mkdir(parents=True,exist_ok=True)
-    builder=load('tweak_builder',PROJECT/'userland/build-ipados18.py')
+    builder=load('tweak_builder',PROJECT/'userland/build-ios27.py')
     env=dict(os.environ,DEVELOPER_DIR=str(developer))
     target=runtime/'tweak-refresh'
     builder.run(['xcrun','--sdk','iphoneos','clang','-target','arm64-apple-ios18.0',

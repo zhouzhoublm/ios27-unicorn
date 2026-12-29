@@ -19,7 +19,7 @@ def dump(path, value):
 
 def begin(a):
     prepared = a.prepared.resolve()
-    raw = prepared / 'pong-ipados18-system.cdr'
+    raw = prepared / 'pong-ios27-system.cdr'
     storage = storage_for(raw)
     baseline = a.baseline_install.resolve()
     installed = json.loads(baseline.read_text())
@@ -30,7 +30,7 @@ def begin(a):
     if storage is None:
         if str(raw) != os_window['image'] or raw.stat().st_size != os_window['size']:
             raise RuntimeError('baseline does not describe this prepared raw OS')
-        bundle = prepared / 'pong-ipados18-system.sparsebundle'
+        bundle = prepared / 'pong-ios27-system.sparsebundle'
         if bundle.exists():
             raise RuntimeError('preserving existing unregistered sparsebundle')
         # UDTO source has no checksums; UDSB has raw writable bands, no
@@ -62,7 +62,7 @@ def begin(a):
 
 def finish(a):
     before = json.loads((a.out / 'before.json').read_text())
-    storage = storage_for(a.prepared.resolve() / 'pong-ipados18-system.cdr')
+    storage = storage_for(a.prepared.resolve() / 'pong-ios27-system.cdr')
     if storage['pending'] != str(a.out.resolve()):
         raise RuntimeError('update generation differs')
     current = snapshot(before['image'])

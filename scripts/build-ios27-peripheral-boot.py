@@ -10,7 +10,7 @@ import sys
 import uuid
 from pathlib import Path
 
-path=Path(__file__).with_name('build-ipados18-prelinked-boot.py')
+path=Path(__file__).with_name('build-ios27-prelinked-boot.py')
 spec=importlib.util.spec_from_file_location('pong_peripheral_boot_base',path)
 base=importlib.util.module_from_spec(spec)
 spec.loader.exec_module(base)

@@ -17,7 +17,7 @@ def main():
     a=p.parse_args();output=a.output.resolve()
     if output.exists():raise RuntimeError('Existing archive retained: '+str(output))
     files=[]
-    gpu=ROOT/'out/ipados18/firmware/adreno730'
+    gpu=ROOT/'out/ios27/firmware/adreno730'
     for name in ('gmu_gen70000.bin','a730_sqe.fw','a730_zap.mdt','a730_zap.b01','a730_zap.b02'):
         files.append((gpu/name,'adreno730/'+name,'GPU build: GMU/SQE/ZAP'))
     # The current Wi-Fi builder packs every regular input file in this folder.
@@ -35,7 +35,7 @@ def main():
     readme='''# Pong 编译及运行时固件输入
 
 从本机此前由 Pong 原厂 modem/vendor 分区提取的文件打包。包含：
-- adreno730：A730 GMU、SQE、split ZAP；构建器默认放入 out/ipados18/firmware/adreno730。
+- adreno730：A730 GMU、SQE、split ZAP；构建器默认放入 out/ios27/firmware/adreno730。
 - qca6490：当前 Wi-Fi 构建器使用的全部固件/BDF文件；local.toml 的 pong_build.wifi_firmware 指向解压后的该目录。
 - audio/tfa98xx.cnt：NXP TFA9873功放配置容器，属于构建所需的配套厂商输入；pong_build.audio_container 指向该文件。
 - power/adsp.mbn：高通 ADSP 运行时固件；用户态构建器通过 --power-firmware 指定 power 目录，装入 /pong/firmware/adsp.mbn。

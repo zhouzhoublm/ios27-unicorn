@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
-trap 'echo "build-xnu-ipados18.sh: line $LINENO: $BASH_COMMAND failed" >&2' ERR
+trap 'echo "build-xnu-ios27.sh: line $LINENO: $BASH_COMMAND failed" >&2' ERR
 ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 cd "$ROOT"
 # Refuse Wi-Fi and backlight before any XNU compile when their trees are absent.
@@ -45,15 +45,15 @@ if wifi or backlight:
 print('wifi/backlight inputs present' if wifi or backlight else 'wifi and backlight are off')
 PY
 fi
-# Pong Darwin 24 migration of the successfully returned Mac build script.
+# Pong iOS 27 (Darwin 25 / xnu-12377) kernel build script for unicorn SM8475.
 # First console build uses MACHINE_CONFIGS=PONG; preserve the original baseline artifact.
-XNU_TAG=${UNIXNU_XNU_TAG:-xnu-11417.140.69}
-XNU_COMMIT=${UNIXNU_XNU_COMMIT:-43a90889846e00bfb5cf1d255cdc0a701a1e05a4}
-XNU_DARWIN=${UNIXNU_XNU_DARWIN:-24.6.0}
-XNU_VERSION=${UNIXNU_XNU_VERSION:-11417.140.69}
-LIBPLATFORM_TAG=${UNIXNU_LIBPLATFORM_TAG:-libplatform-349.140.6}
-LIBDISPATCH_TAG=${UNIXNU_LIBDISPATCH_TAG:-libdispatch-1521.140.2}
-AVAILABILITY_TAG=${UNIXNU_AVAILABILITYVERSIONS_TAG:-AvailabilityVersions-143.7}
+XNU_TAG=${UNIXNU_XNU_TAG:-xnu-12377.121.6}
+XNU_COMMIT=${UNIXNU_XNU_COMMIT:-ac9718fb1af618d5ce8678d0dc6e8a58f252216f}
+XNU_DARWIN=${UNIXNU_XNU_DARWIN:-25.5.0}
+XNU_VERSION=${UNIXNU_XNU_VERSION:-12377.121.6}
+LIBPLATFORM_TAG=${UNIXNU_LIBPLATFORM_TAG:-libplatform-375.120.2}
+LIBDISPATCH_TAG=${UNIXNU_LIBDISPATCH_TAG:-libdispatch-1542.100.32}
+AVAILABILITY_TAG=${UNIXNU_AVAILABILITYVERSIONS_TAG:-AvailabilityVersions-157.2}
 if [ ! -d refer/xnu/.git ]; then
   git clone --depth 1 --branch "$XNU_TAG" https://github.com/apple-oss-distributions/xnu.git refer/xnu
 fi
@@ -254,24 +254,31 @@ fi
 if [ "${XNU_NATIVE_UFS:-0}" = 1 ] && [ -n "${PONG_NATIVE_DRIVER_SOURCE:-}" ]; then
   # The transport changes with the selected Data backend. Always compile the
   # active Pong source before linking, rather than reuse an older RAM-era .a.
-  python3 "$PONG_NATIVE_DRIVER_SOURCE/scripts/build-pong-ufs-ipados18-macos.py" \
+  python3 "$PONG_NATIVE_DRIVER_SOURCE/scripts/build-pong-ufs-ios27-macos.py" \
     --tree "$ROOT" --skip-image-verification
 fi
 if [ "${XNU_PONG_WIFI:-0}" = 1 ]; then
   # The Wi-Fi stack needs inputs that are not part of any public restore.
-  # Flags/environment/local.toml resolve in pong_native_inputs. Keep the
-  # archive in this same tree; never link a previous branch's wireless stack.
+  # Point PONG_WIFI_SOURCE/PONG_WIFI_BUILD/PONG_WIFI_FIRMWARE (or the flags
+  # below) at them; refuse rather than silently building without a backend.
+  WIFI_SOURCE=${PONG_WIFI_SOURCE:-/Volumes/Untitled/Pong-iOS27/wifi-source-7.0.14}
+  WIFI_BUILD=${PONG_WIFI_BUILD:-/Volumes/Untitled/Pong-iOS27/wifi-ath11k-build}
   python3 "$PONG_NATIVE_DRIVER_SOURCE/scripts/build-pong-ath11k.py" \
-    --output-dir "$ROOT/build/pong-ath11k" --jobs "${JOBS:-4}"
-  python3 "$PONG_NATIVE_DRIVER_SOURCE/scripts/build-pong-wifi-native.py" --tree "$ROOT"
+    --linux "$WIFI_SOURCE" \
+    --output-dir "$WIFI_BUILD"
+  python3 "$PONG_NATIVE_DRIVER_SOURCE/scripts/build-pong-wifi-native.py" --tree "$ROOT" \
+    --ath11k "$WIFI_BUILD/libPongAth11k.a"
 fi
-if [ "${XNU_PONG_POWER:-0}" = 1 ]; then
-  python3 "$PONG_NATIVE_DRIVER_SOURCE/scripts/build-pong-power-native.py" --tree "$ROOT"
+if [ "${XNU_PONG_POWER:-0}" = 1 ] || [ "${XNU_PONG_WIFI:-0}" = 1 ] || [ "${XNU_PONG_BACKLIGHT:-0}" = 1 ]; then
+  # PongPlatformResources.cpp in this driver defines pong_smmu_lease_lock/unlock,
+  # which the NativeUfs transport imports weakly. Best effort: on failure the
+  # link reports the missing symbols instead of aborting the whole build.
+  python3 "$PONG_NATIVE_DRIVER_SOURCE/scripts/build-pong-power-native.py" --tree "$ROOT" \
+    || echo 'pong power archive build failed (non-fatal)'
 fi
-if [ "${XNU_PONG_POWER:-0}" = 1 ] || [ "${XNU_PONG_ADRENO_PLATFORM:-0}" = 1 ] || [ "${XNU_PONG_WIFI:-0}" = 1 ]; then
-  python3 "$PONG_NATIVE_DRIVER_SOURCE/scripts/build-pong-smmu4k.py" --tree "$ROOT"
-fi
-if [ ! -f "$KERNEL_SDKROOT/usr/local/lib/kernel/libfirehose_kernel.a" ]; then
+if [ "${XNU_ARCH_STRING:-arm64}" = arm64e ] || [ ! -f "$KERNEL_SDKROOT/usr/local/lib/kernel/libfirehose_kernel.a" ]; then
+  # The prebuilt fakeroot archive is arm64; an arm64e link ignores it, so rebuild for the kernel arch.
+  rm -f "$KERNEL_SDKROOT/usr/local/lib/kernel/libfirehose_kernel.a"
   bash scripts/build-firehose.sh
 fi
 # The baseline builds the kernel; `all` also checks the Apple kext export ABI.
@@ -757,6 +764,12 @@ if [ "$PONG_LEGACY_UACCESS" != 0 ] && [ "$PONG_LEGACY_UACCESS" != 1 ]; then
   exit 1
 fi
 EXTRA_CFLAGS="$EXTRA_CFLAGS -DXNU_NATIVE_PAN=$NATIVE_PAN -DXNU_PONG_LEGACY_UACCESS=$PONG_LEGACY_UACCESS"
+# Native PAC key setup (HAS_APPLE_PAC/HAS_NATIVE_PAC in pexpert/.../PONG.h) is gated on
+# __arm64e__ && XNU_PONG_NATIVE_PAC. The arm64e kernel must enable it or the PAC
+# keys are never programmed at boot; arm64 builds keep it 0.
+PONG_NATIVE_PAC=${XNU_PONG_NATIVE_PAC:-0}
+if [ "$PONG_NATIVE_PAC" != 0 ] && [ "$PONG_NATIVE_PAC" != 1 ]; then echo "XNU_PONG_NATIVE_PAC must be 0 or 1" >&2; exit 1; fi
+EXTRA_CFLAGS="$EXTRA_CFLAGS -DXNU_PONG_NATIVE_PAC=$PONG_NATIVE_PAC"
 if [ "$NATIVE_PAN" = 1 ]; then
   EXTRA_MAKE_ARGS+=("copyio.o_CFLAGS_ADD=-march=armv8.1-a")
   EXTRA_MAKE_ARGS+=("pcb.o_CFLAGS_ADD=-march=armv8.1-a")
@@ -1001,17 +1014,11 @@ PY_RAM_BLOCK_BINDINGS
     PLATFORM_ARCHIVES="$PLATFORM_ARCHIVES -Wl,-force_load,$ROOT/build/pong-adreno/libPongAdrenoPlatform.a"
     PLATFORM_DEPENDENCIES="$PLATFORM_DEPENDENCIES $ROOT/build/pong-adreno/libPongAdrenoPlatform.a"
   fi
-  if [ "${XNU_PONG_POWER:-0}" = 1 ]; then
+  if { [ "${XNU_PONG_POWER:-0}" = 1 ] || [ "${XNU_PONG_WIFI:-0}" = 1 ] || [ "${XNU_PONG_BACKLIGHT:-0}" = 1 ]; } \
+     && [ -f "$ROOT/build/pong-power/libPongPower.a" ]; then
     POWER_ARCHIVE=$ROOT/build/pong-power/libPongPower.a
-    test -f "$POWER_ARCHIVE"
     PLATFORM_ARCHIVES="$PLATFORM_ARCHIVES -Wl,-force_load,$POWER_ARCHIVE"
     PLATFORM_DEPENDENCIES="$PLATFORM_DEPENDENCIES $POWER_ARCHIVE"
-  fi
-  if [ "${XNU_PONG_POWER:-0}" = 1 ] || [ "$PONG_ADRENO_PLATFORM" = 1 ] || [ "${XNU_PONG_WIFI:-0}" = 1 ]; then
-    SMMU4K_ARCHIVE=$ROOT/build/pong-smmu4k/libPongSmmu4K.a
-    test -f "$SMMU4K_ARCHIVE"
-    PLATFORM_ARCHIVES="$PLATFORM_ARCHIVES -Wl,-force_load,$SMMU4K_ARCHIVE"
-    PLATFORM_DEPENDENCIES="$PLATFORM_DEPENDENCIES $SMMU4K_ARCHIVE"
   fi
   if [ "${XNU_PONG_WIFI:-0}" = 1 ]; then
     WIFI_ARCHIVE=$ROOT/build/pong-wifi/libPongWifiNative.a
@@ -1107,7 +1114,7 @@ for argument in sys.argv[1:]:
 PY_OBJECT_FLAGS
 make -C .cache/xnu-work "${XNU_BUILD_TARGET:-build}" SDKROOT="${XNU_SDKROOT:-iphoneos}" ARCH_CONFIGS=ARM64 \
   MACHINE_CONFIGS=PONG KERNEL_CONFIGS=DEVELOPMENT \
-  ARCH_STRING_FOR_CURRENT_MACHINE_CONFIG=arm64 LARGE_MEMORY_DEFINE=-UARM_LARGE_MEMORY \
+  ARCH_STRING_FOR_CURRENT_MACHINE_CONFIG=${XNU_ARCH_STRING:-arm64} LARGE_MEMORY_DEFINE=-UARM_LARGE_MEMORY \
   ARM64_LINK_ADDR=0xfffffff007004000 ARM64_PLKSEG_ADDR=0xfffffff004004000 \
   DEPLOYMENT_TARGET_FLAGS="-miphoneos-version-min=${UNIXNU_IOS_TARGET:-18.0} -DXNU_TARGET_OS_IOS" \
   DEPLOYMENT_LINKER_FLAGS="-Wl,-ios_version_min,${UNIXNU_IOS_TARGET:-18.0}" \

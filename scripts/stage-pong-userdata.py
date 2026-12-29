@@ -2,7 +2,7 @@
 """Unpack and validate a prepared 22H374 userland archive for the CI userdata build.
 
 The userdata layout is built from a prepared userland: the two image copies that
-`userland/build-ipados18.py prepare/apply/finish` leaves behind, the SystemOS copy
+`userland/build-ios27.py prepare/apply/finish` leaves behind, the SystemOS copy
 that `userland/build-systemos18.py` produces, and the completion records those
 steps write. A machine that owns the 22H374 restore produces that directory; a CI
 run receives it as a zip or tar.gz, so no Apple image has to live in Git.
@@ -14,7 +14,7 @@ What this checks: the five required names, that both records parse, that
 result.json names build 22H374, that every image is a 4 KiB-aligned native raw
 disk carrying an APFS container (bare, or inside a GPT), and that the three
 volume UUIDs are readable and distinct. The images are not hashed here;
-prepare-ipados18-ufs-layout.py has to stream every one of them to record the
+prepare-ios27-ufs-layout.py has to stream every one of them to record the
 SHA-256 each SHNGROOT entry carries, so doing it twice would only double the
 slowest part of the run.
 """
@@ -33,18 +33,18 @@ ROOT = Path(__file__).resolve().parents[1]
 APFS_TOOLS = ROOT / 'tools/apfs'
 
 REQUIRED = ('result.json', 'apply-complete.json',
-            'pong-ipados18-system.cdr', 'pong-ipados18-systemos.cdr',
-            'pong-ipados18-data.cdr')
+            'pong-ios27-system.cdr', 'pong-ios27-systemos.cdr',
+            'pong-ios27-data.cdr')
 # Image name -> (volume-layout key, APFS role to prefer when the image holds
 # more than one volume, where the image comes from). 0x1 is the sealed System
 # role, 0x40 the writable Data role.
 IMAGES = {
-    'pong-ipados18-system.cdr': dict(layout_key='os', role=0x1,
-        note='the OS copy build-ipados18.py writes beside result.json'),
-    'pong-ipados18-systemos.cdr': dict(layout_key='systemos', role=None,
+    'pong-ios27-system.cdr': dict(layout_key='os', role=0x1,
+        note='the OS copy build-ios27.py writes beside result.json'),
+    'pong-ios27-systemos.cdr': dict(layout_key='systemos', role=None,
         note='the image userland/build-systemos18.py produces'),
-    'pong-ipados18-data.cdr': dict(layout_key='data', role=0x40,
-        note='the Data copy build-ipados18.py writes beside result.json'),
+    'pong-ios27-data.cdr': dict(layout_key='data', role=0x40,
+        note='the Data copy build-ios27.py writes beside result.json'),
 }
 # The release the prepared userland must name. 22H374 is the port's own build;
 # a board building another restore sets PONG_SOURCE_BUILD.
@@ -218,9 +218,9 @@ def validate_tree(dest):
     storage = dest / 'os-storage.json'
     if storage.is_file() and read_record(storage, 'os-storage.json').get('ready'):
         fail('os-storage.json records a tracked sparsebundle OS generation. '
-             'prepare-ipados18-ufs-layout.py sizes the raw image, so a tracked generation '
+             'prepare-ios27-ufs-layout.py sizes the raw image, so a tracked generation '
              'would disagree with what the installer streams. Supply the plain '
-             'pong-ipados18-system.cdr, or finish the tracked generation first.')
+             'pong-ios27-system.cdr, or finish the tracked generation first.')
     sizes = {}
     for name in IMAGES:
         path = dest / name

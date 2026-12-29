@@ -156,7 +156,7 @@ def install(root, stage, runtime):
     """Merge into a mounted local OS; never follow guest symlinks to macOS."""
     if os.geteuid()!=0 or not root.is_mount() or root==Path('/'):
         raise RuntimeError('explicit mounted OS and numeric root ownership required')
-    builder=module(PROJECT/'userland/build-ipados18.py','rootful_builder')
+    builder=module(PROJECT/'userland/build-ios27.py','rootful_builder')
     payload=stage/'root-overlay';report=dict(replaced=[],preserved=[])
     app=root/'Applications/Sileo.app'
     if app.is_symlink():raise RuntimeError('unexpected Sileo application link')

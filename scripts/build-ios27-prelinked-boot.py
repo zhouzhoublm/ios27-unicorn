@@ -11,8 +11,8 @@ from native_prelink import arm64_image,macho,plan
 
 def main():
  p=argparse.ArgumentParser(description=__doc__)
- p.add_argument('--artifact-dir',type=Path,default=ROOT/'out/ipados18/kernel')
- p.add_argument('--original',type=Path,default=ROOT/'apple/ipados18-22H374/components/kernelcache.release.ipad7c.decompressed/kernelcache.release.ipad7c.decompressed')
+ p.add_argument('--artifact-dir',type=Path,default=ROOT/'out/ios27/kernel')
+ p.add_argument('--original',type=Path,default=ROOT/'apple/ios27-24A446/components/kernelcache.release.ipad7c.decompressed/kernelcache.release.ipad7c.decompressed')
  p.add_argument('--volume-layout',type=Path,default=pong_paths.volume_layout())
  p.add_argument('--output-dir',type=Path,required=True)
  p.add_argument('--cpus',type=int,choices=range(1,9),default=8,
@@ -23,7 +23,7 @@ def main():
  if (a.output_dir/'pong-xnu-initial.img').exists():raise SystemExit('Existing boot image retained; choose another --output-dir before prelinking')
  a.output_dir.mkdir(parents=True,exist_ok=True)
  report=json.loads((a.artifact_dir/'PONG_BUILD_RESULT.json').read_text())
- if not report['build_complete'] or report['profile']!='Pong-iPadOS18-22H374-Darwin24':raise SystemExit('A completed Darwin 24 build is required')
+ if not report['build_complete'] or report['profile']!='Pong-iOS27-22H374-Darwin24':raise SystemExit('A completed Darwin 24 build is required')
  active=Path(report['tree']).parent/'PONG_BUILD_RESULT.json'
  if active.exists():
   current=json.loads(active.read_text())
@@ -42,12 +42,12 @@ def main():
  closure=plan(native,original,roots,slide,verify_images=False)
  library&=set(closure['components'])
  candidate,selection=emit(native,original,roots,slide,verify_images=False,library_only_components=library)
- kernel=a.output_dir/'kernel-ipados18.macho';kernel.write_bytes(candidate)
+ kernel=a.output_dir/'kernel-ios27.macho';kernel.write_bytes(candidate)
  (a.output_dir/'prelink.json').write_text(json.dumps(selection,indent=2)+'\n')
  report['base_kernel']=report['kernel'];report['kernel']={'path':str(kernel),'bytes':len(candidate)};report['prelink']={'components':selection['components'],'library_only_components':selection['library_only_components']};report['image_verification']='skipped by request'
  result=a.output_dir/'PONG_BUILD_RESULT.json';result.write_text(json.dumps(report,indent=2)+'\n')
  layout=json.loads(a.volume_layout.read_text())
- opts=['pong_allow_unauthenticated_root=1','cs_enforcement_disable=1','cs_library_val_enable=0','amfi_get_out_of_my_way=1','-apfs_shared_datavolume','debug=0x14e','serial=0','pong_disable_swap=1','pong_skip_setup=1','pong_adsp=2','pong_audio=2','pong_ufs_readwrite=1','ignition_level=1','dyld_flags=0x8','launchd_rd=md0','pong_init_trace=1','applog=1','applog_name=launchd,backboardd,SpringBoard,containermanagerd,lsd,runningboardd,logd_helper,powerd','pong_software_keybag=1','pong_display=1','pong_software_ui=1','pong_ui_software=1','pong_touch=1','pong_buttons=1','pong_init_path=/pong/init','pong_build=ipados18-22H374','epoch='+str(int(time.time()))]
+ opts=['pong_allow_unauthenticated_root=1','cs_enforcement_disable=1','cs_library_val_enable=0','amfi_get_out_of_my_way=1','-apfs_shared_datavolume','debug=0x14e','serial=0','pong_disable_swap=1','pong_skip_setup=1','pong_adsp=2','pong_audio=2','pong_ufs_readwrite=1','ignition_level=1','dyld_flags=0x8','launchd_rd=md0','pong_init_trace=1','applog=1','applog_name=launchd,backboardd,SpringBoard,containermanagerd,lsd,runningboardd,logd_helper,powerd','pong_software_keybag=1','pong_display=1','pong_software_ui=1','pong_ui_software=1','pong_touch=1','pong_buttons=1','pong_init_path=/pong/init','pong_build=ios27-22H374','epoch='+str(int(time.time()))]
  # The existing CPU scanout scaler divides independent rows among workers.
  # Leave CPU time for the software compositor and stock service startup.
  if gpu:
@@ -67,8 +67,8 @@ def main():
    key=item.split('=',1)[0]
    opts=[old for old in opts if old.split('=',1)[0]!=key]
    opts.append(item)
- cmd=[sys.executable,str(ROOT/'scripts/build-ipados18-bootimg-local.py'),'--kernel',str(kernel),'--result',str(result),'--output-dir',str(a.output_dir),'--loader',str(ROOT/'mac-build/darwinboot24/DarwinBoot24.efi'),'--cpus',str(a.cpus),'--fat-mib','96','--window-size',hex(a.window_size),'--ufs','--root-match-volume-uuid',layout['os']['uuid'],'--development-debug','--verbose-console','--skip-image-verification']
- auth=ROOT/'out/ipados18/system-volume-auth-blob.bin'
+ cmd=[sys.executable,str(ROOT/'scripts/build-ios27-bootimg-local.py'),'--kernel',str(kernel),'--result',str(result),'--output-dir',str(a.output_dir),'--loader',str(ROOT/'mac-build/darwinboot24/DarwinBoot24.efi'),'--cpus',str(a.cpus),'--fat-mib','96','--window-size',hex(a.window_size),'--ufs','--root-match-volume-uuid',layout['os']['uuid'],'--development-debug','--verbose-console','--skip-image-verification']
+ auth=ROOT/'out/ios27/system-volume-auth-blob.bin'
  if auth.is_file():
   cmd+=['--system-volume-auth-blob',str(auth)]
   auth_record={'packaged':True,'path':str(auth)}

@@ -7,12 +7,12 @@ import sys
 sys.path.insert(0,str(ROOT/'scripts'))
 import pong_paths
 p=argparse.ArgumentParser(description=__doc__)
-p.add_argument('--layout',type=Path,default=ROOT/'out/ipados18/ufs/ufs-layout.json')
-p.add_argument('--old-installation',type=Path,default=ROOT/'out/ipados18/install/installation.json')
+p.add_argument('--layout',type=Path,default=ROOT/'out/ios27/ufs/ufs-layout.json')
+p.add_argument('--old-installation',type=Path,default=ROOT/'out/ios27/install/installation.json')
 p.add_argument('--boot-image',type=Path,required=True)
 p.add_argument('--serial',required=True);p.add_argument('--port',type=int,default=5038)
 p.add_argument('--adb',type=Path,default=pong_paths.adb())
-p.add_argument('--output-dir',type=Path,default=ROOT/'out/ipados18/install-systemos4')
+p.add_argument('--output-dir',type=Path,default=ROOT/'out/ios27/install-systemos4')
 p.add_argument('--stream-compression',choices=('none','gzip'),default='none',help='compress only the USB stream; leave the installed filesystem uncompressed')
 p.add_argument('--resume',action='store_true');a=p.parse_args()
 new=json.loads(a.layout.read_text());previous=json.loads(a.old_installation.read_text())
@@ -21,7 +21,7 @@ old=previous.get('layout',previous.get('new_layout'))
 if old is None:raise SystemExit('The previous installation has no completed layout')
 windows={w['name']:w for w in new['windows']};before={w['name']:w for w in old['windows']}
 report=json.loads((a.boot_image.parent/'PONG_BUILD_RESULT.json').read_text())
-if not a.boot_image.is_file() or not report['build_complete'] or report['profile']!='Pong-iPadOS18-22H374-Darwin24' or report['settings']['XNU_OWNER_CACHE_VOLUME_UUID']!=windows['SystemOS']['volume_uuid']:raise SystemExit('Build the matching SystemOS boot package first')
+if not a.boot_image.is_file() or not report['build_complete'] or report['profile']!='Pong-iOS27-22H374-Darwin24' or report['settings']['XNU_OWNER_CACHE_VOLUME_UUID']!=windows['SystemOS']['volume_uuid']:raise SystemExit('Build the matching SystemOS boot package first')
 if old['windows'][0]!=new['windows'][0] or before['Data']['size']!=windows['Data']['size'] or before['Data']['volume_uuid']!=windows['Data']['volume_uuid']:raise SystemExit('OS and Data identity must be preserved')
 system=windows['SystemOS'];src=before['Data'];dst=windows['Data'];target='/dev/block/by-name/userdata'
 delta=dst['offset']-src['offset']
@@ -93,6 +93,6 @@ with Path(system['image']).open('rb',buffering=0) as f:
    if proc.poll() is None:proc.kill()
    proc.wait();raise
   state['systemos_written']+=amount;state['device_write_receipts']=state.get('device_write_receipts',0)+1;save();print(f'SystemOS device acknowledged: {state["systemos_written"]}/{system["size"]}',flush=True)
-run(cmd+['push',str(a.layout.parent/'shngroot-ipados18.bin'),'/tmp/pong-systemos-header.bin'])
+run(cmd+['push',str(a.layout.parent/'shngroot-ios27.bin'),'/tmp/pong-systemos-header.bin'])
 shell(f'dd if=/tmp/pong-systemos-header.bin of={target} bs=4096 count=1 conv=notrunc,fsync status=none && sync')
 state['state']='complete';save();print('SystemOS replaced; existing 8 GiB Data preserved; directory committed last',flush=True)

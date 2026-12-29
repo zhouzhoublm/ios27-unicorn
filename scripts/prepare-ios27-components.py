@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Extract22H374 migration inputs without image hashes, CRC audits or booting.
+"""Extract iOS 27.0.1 (24A446) restore inputs without hashing the whole image.
 
 Use --remote --only KernelCache to obtain the original kernel while the full
 restore downloads; use --ipsw for the complete local extraction afterwards.
@@ -21,7 +21,7 @@ def restore_source(out, args, remote):
     A local --ipsw names its own file, so it never needs download metadata. The
     remote path reads whichever checkpoint the download step published: the
     explicit download-source.json when one was written, else the progress file
-    that download-ipados18-restore.py maintains, else the pinned restore that
+    that download-ios27-restore.py maintains, else the pinned restore that
     script already knows about. Previously only download-source.json was read,
     and nothing in this repository ever wrote it.
     """
@@ -40,9 +40,9 @@ def restore_source(out, args, remote):
         state = json.loads(progress.read_text())
         if state.get('state') != 'downloaded':
             raise SystemExit('the restore download has not finished; run --remote after it completes '
-                             'or extract a component with download-ipados18-restore.py first')
+                             'or extract a component with download-ios27-restore.py first')
         return dict(url=state['url'], size=state['bytes'])
-    spec = importlib.util.spec_from_file_location('restore_download', ROOT / 'scripts/download-ipados18-restore.py')
+    spec = importlib.util.spec_from_file_location('restore_download', ROOT / 'scripts/download-ios27-restore.py')
     pinned = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(pinned)
     return dict(url=pinned.URL, size=pinned.SIZE)
@@ -57,17 +57,17 @@ def main():
     parser.add_argument('--only', action='append', default=[])
     parser.add_argument('--url', help='restore URL for --remote; defaults to the pinned Apple restore')
     parser.add_argument('--size', type=int, help='restore byte length for --remote')
-    parser.add_argument('--expect-version', default='18.7.10')
-    parser.add_argument('--expect-build', default='22H374')
-    parser.add_argument('--expect-products', default='iPad7,11;iPad7,12',
+    parser.add_argument('--expect-version', default='27.0.1')
+    parser.add_argument('--expect-build', default='24A446')
+    parser.add_argument('--expect-products', default='iPhone17,1',
                         help="SupportedProductTypes that must all be present, ';'-separated "
                              '(a product identifier itself contains a comma)')
-    parser.add_argument('--expect-device-classes', default='j171ap;j172ap',
+    parser.add_argument('--expect-device-classes', default='d93ap',
                         help="restore DeviceClass values to consider, ';'-separated")
-    parser.add_argument('--primary-product', default='iPad7,11')
-    parser.add_argument('--primary-device-class', default='j171ap')
+    parser.add_argument('--primary-product', default='iPhone17,1')
+    parser.add_argument('--primary-device-class', default='d93ap')
     args = parser.parse_args()
-    spec = importlib.util.spec_from_file_location('restore_reader', ROOT / 'scripts/fetch-ios16-assets.py')
+    spec = importlib.util.spec_from_file_location('restore_reader', ROOT / 'scripts/fetch-restore-assets.py')
     reader = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(reader)
     out = args.output_dir.resolve()

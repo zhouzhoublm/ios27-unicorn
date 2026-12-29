@@ -12,7 +12,7 @@ import sys
 DEVICE = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(DEVICE / 'scripts'))
 import pong_paths
-DEFAULT_TREE = pong_paths.build_tree(name='Pong-iPadOS18-native')
+DEFAULT_TREE = pong_paths.build_tree(name='Pong-iOS27-native')
 DEVELOPER = pong_paths.developer_dir()
 
 

@@ -5,10 +5,10 @@ import hashlib
 def _defconfig_lines():
     """Read the board's defconfig; fall back to the board.toml name.
 
-    The upstream scripts hardcode configs/pong_ipados18_defconfig, which does not
+    The upstream scripts hardcode an old board-name defconfig, which does not
     exist in a port whose defconfig is named after its own board.
     """
-    path = DEVICE / 'configs/pong_ipados18_defconfig'
+    path = DEVICE / 'configs/unicorn_ios27_defconfig'
     if not path.is_file():
         import tomllib
         name = tomllib.loads((DEVICE / 'board.toml').read_text())['kernel']['defconfig']
@@ -23,12 +23,11 @@ import platform
 import shutil
 import subprocess
 import sys
-from pong_native_inputs import build_env
 
 DEVICE = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(DEVICE / 'scripts'))
 import pong_paths
-DEFAULT_TREE = pong_paths.build_tree(name='Pong-iPadOS18-native')
+DEFAULT_TREE = pong_paths.build_tree(name='Pong-iOS27-native')
 DEVELOPER = pong_paths.developer_dir()
 
 
@@ -40,20 +39,19 @@ def main():
                         help='compile/link without source or archive digests')
     args = parser.parse_args()
     tree = args.tree.resolve()
-    if platform.system() != 'Darwin' or platform.machine() != 'x86_64':
+    if platform.system() not in ('Darwin', 'Linux') or platform.machine() not in ('x86_64', 'aarch64', 'arm64'):
         raise SystemExit('This continuation uses the Intel macOS toolchain')
     out = tree / 'build/native-ufs'
     out.mkdir(parents=True, exist_ok=True)
-    subprocess.run([os.sys.executable, str(DEVICE/'scripts/prepare-ipados18-storage.py'), '--tree', str(tree)],check=True)
+    subprocess.run([os.sys.executable, str(DEVICE/'scripts/prepare-ios27-storage.py'), '--tree', str(tree)],check=True)
     source = DEVICE / 'drivers/NativeUfs/NativeUfs.cpp'
     framework = tree / '.cache/fakeroot/System/Library/Frameworks/Kernel.framework/Versions/A'
-    env = build_env()
+    env = dict(os.environ, DEVELOPER_DIR=str(DEVELOPER))
     sdk = subprocess.check_output(
         ['xcrun', '--sdk', 'iphoneos', '--show-sdk-path'], text=True, env=env).strip()
     obj = out / 'NativeUfs.o'
-    trace_enabled = env.get('XNU_PONG_EARLY_TRACE') == '1' if 'XNU_PONG_EARLY_TRACE' in env else (
-        'CONFIG_XNU_PONG_EARLY_TRACE=y' in _defconfig_lines())
-    command = ['xcrun', '--sdk', 'iphoneos', 'clang++', '-target', 'arm64-apple-ios18.0',
+    trace_enabled = 'CONFIG_XNU_PONG_EARLY_TRACE=y' in _defconfig_lines()
+    command = ['xcrun', '--sdk', 'iphoneos', 'clang++', '-target', os.environ.get('XNU_ARCH_STRING', 'arm64') + '-apple-ios18.0',
         '-isysroot', sdk, '-mkernel', '-ffreestanding', '-fno-builtin', '-fno-exceptions',
         '-fno-rtti', '-fno-stack-check', '-std=gnu++17', '-fblocks', '-O2',
         '-DKERNEL=1', '-DKERNEL_PRIVATE=1', '-DXNU_KERNEL_PRIVATE=1',
@@ -63,7 +61,7 @@ def main():
         '-I' + str(tree / '.cache/xnu-work/EXTERNAL_HEADERS'),
         '-I' + str(framework / 'PrivateHeaders'), '-I' + str(framework / 'Headers'),
         '-Wall', '-Wextra', '-Werror', '-Wno-deprecated-declarations',
-        '-Wno-unused-parameter', '-c', str(source), '-o', str(obj)]
+        '-Wno-unused-parameter', '-Wno-c99-designator', '-Wno-reorder-init-list', '-c', str(source), '-o', str(obj)]
     result = subprocess.run(command, capture_output=True, text=True, env=env)
     (out / 'build.log').write_text(result.stdout + result.stderr)
     if result.returncode:
@@ -75,7 +73,7 @@ def main():
     (out / 'transport-build.log').write_text(result.stdout + result.stderr)
     if result.returncode:
         raise SystemExit(result.stderr)
-    subprocess.run([str(Path(os.sys.executable)), str(DEVICE / 'scripts/bind-ipados18-storage.py'),
+    subprocess.run([str(Path(os.sys.executable)), str(DEVICE / 'scripts/bind-ios27-storage.py'),
                     '--object', str(transport), '--output', str(out)], check=True, env=env)
     archive = out / 'libNativeUfs.a'
     archive.unlink(missing_ok=True)

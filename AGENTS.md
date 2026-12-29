@@ -9,10 +9,11 @@ UniXNU iOS 27.0.1 / 24A446. It has one OS baseline only.
   iPhone17,1 / D93AP / 24A446; do not change the identity to an iPad profile.
 - Keep the OS, SoC and board layers separate. The SM8475 seed is under
   `migration/format2/soc-seed`; the OS profile is under `os-profiles/`.
-- `PongPlatform24`, `XNU_PONG_*`, `pong_*` boot arguments and filenames with
-  `ipados18` are retained compatibility names for shared SM8475 code. Do not
-  treat them as a second OS baseline and do not rename them casually: the
-  recipes and prebuilt ABI depend on those names.
+- `PongPlatform24`, `XNU_PONG_*`, `pong_*` boot arguments and some `*18`
+  userland symbols are retained compatibility names for shared SM8475 code.
+  Explicit `ipados18`-named scripts and paths were renamed to `ios27` in the
+  merged kernel chain. Do not treat compatibility names as a second OS
+  baseline and do not rename ABI symbols casually.
 - Do not revive iPadOS 16/18 profiles, defconfigs, patch series, or workflows.
   Historical iPadOS details were intentionally removed in the iOS 27 merge.
 - Keep host build results separate from device observations. A compiled kernel
@@ -50,11 +51,11 @@ UniXNU iOS 27.0.1 / 24A446. It has one OS baseline only.
   `ac9718fb...`. It is a verification aid; it does not contain the source code
   of unpublished local changes. Never clean or reset a developer tree just to
   make that check pass.
-- The external Pong driver submodule repositories used by the original
-  iPadOS18-era tree are no longer all reachable. The merged repository does
-  not publish fake submodule pointers. See `drivers/README.md`; a full kernel
-  build still needs a local, validated copy of those hardware sources and the
-  cross toolchain.
+- `.gitmodules` restores ten public Pong driver mirrors with exact gitlink
+  pins. `NativeRamBlock` (disabled in the baseline defconfig and not called by
+  the native path) and `PongBootCapture` (not referenced by current scripts)
+  have no available mirror and are intentionally absent. See
+  `drivers/README.md`; do not replace the pins with moving branches.
 - Keep boot command lines under the DarwinBoot 1024-byte buffer. Shorten
   optional logging first; never truncate functional boot arguments.
 

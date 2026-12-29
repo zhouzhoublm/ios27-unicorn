@@ -41,12 +41,12 @@ def seed_refer(device, sources):
     """Point the device's refer tree at the Apple sources the UniXNU checkout fetched.
 
     The inherited device build scripts resolve their sources from
-    refer/ipados18/<ref> (a compatibility directory name) and refuse a revision
+    refer/ios27/<ref> and refuse a revision
     that differs from feeds.toml. The shared tree already holds
     those sources at the pinned revisions, so the device tree is linked to them
     instead of cloning everything a second time.
     """
-    refer = device / 'refer/ipados18'
+    refer = device / 'refer/ios27'
     refer.mkdir(parents=True, exist_ok=True)
     for source in tomllib.loads((device / 'feeds.toml').read_text()).get('source', []):
         if source.get('kind') != 'refer':

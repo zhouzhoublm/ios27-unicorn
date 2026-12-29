@@ -36,7 +36,7 @@ if 'surface_row_padding' not in surface.read_text():
     subprocess.run(['git','apply',str(ROOT/'patches/metal2vulkan/0009-pong-owned-iosurface-row-padding.patch')],
         cwd=a.translator,check=True)
 if a.guest_build=='22H374' and 'IOS18_7_10' not in policy.read_text():
-    subprocess.run(['git','apply',str(ROOT/'patches/metal2vulkan/0010-pong-ipados18-22H374-policy.patch')],cwd=a.translator,check=True)
+    subprocess.run(['git','apply',str(ROOT/'patches/metal2vulkan/0010-pong-ios27-22H374-policy.patch')],cwd=a.translator,check=True)
 memory=a.translator/'crates/metal2vulkan-runtime/src/memory.rs'
 if 'fn trim_empty_blocks' not in memory.read_text():
     subprocess.run(['git','apply',str(ROOT/'patches/metal2vulkan/0011-pong-scoped-memory-pressure.patch')],cwd=a.translator,check=True)
@@ -68,7 +68,7 @@ manifest=out/'Cargo.toml'
 manifest.write_text('\n'.join([
     '[package]','name="pong-metal-bridge"','version="0.1.0"','edition="2024"','rust-version="1.98"','[workspace]',
     '[lib]','crate-type=["staticlib"]','path='+json.dumps(str(ROOT/'drivers/PongMetal/bridge/lib.rs')),
-    '[features]','ipados18=[]','[dependencies]',
+    '[features]','ios27=[]','[dependencies]',
     'metal2vulkan={path='+json.dumps(str(a.translator/'crates/metal2vulkan'))+',features=["ash"]}',
     'metal2vulkan-runtime={path='+json.dumps(str(a.translator/'crates/metal2vulkan-runtime'))+'}',
     'libc="0.2"','[profile.release]','panic="unwind"','debug=0','',
@@ -78,7 +78,7 @@ env['SDKROOT']=sdk
 env['RUSTFLAGS']='-C link-arg=-miphoneos-version-min='+minimum
 cargo=['cargo','build','--release','--manifest-path',str(manifest),
     '--target','aarch64-apple-ios','--target-dir',str(out/'target')]
-if a.guest_build=='22H374':cargo+=['--features','ipados18']
+if a.guest_build=='22H374':cargo+=['--features','ios27']
 with (out/'cargo-build.log').open('w') as log:
     r=subprocess.run(cargo,env=env,stdout=log,stderr=subprocess.STDOUT)
 if r.returncode:raise SystemExit('Rust bridge build failed: '+str(out/'cargo-build.log'))

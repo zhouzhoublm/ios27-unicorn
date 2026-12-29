@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Prepare a separate pinned translator tree for Pong's iPadOS18 Metal bridge.
+"""Prepare a separate pinned translator tree for Pong's iOS27 Metal bridge.
 
 The input is the public steelbrain/metal2vulkan Git repository. Existing dirty
 translator worktrees are never reset. Applies the feature branch's ordered

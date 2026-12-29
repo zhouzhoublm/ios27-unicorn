@@ -6,7 +6,7 @@ with the shared converter and puts payload.img in the boot image's ramdisk slot
 unchanged. A local run does two things that document does not describe, and this
 step repeats them with the local parameters so the artifacts agree:
 
-* The ADT comes from scripts/make-pong-adt-ipados18.py, the generator the local
+* The ADT comes from scripts/make-pong-adt-ios27.py, the generator the local
   chain uses. The shared converter expresses root, chosen, defaults, options,
   product and buttons, but not the properties this board's kernel reads from
   /arm-io (the pong,ufs-* windows NativeUfs validates, the touch and button
@@ -75,7 +75,7 @@ def boot_image(ramdisk):
 
     The kernel slot stays empty because this device boots the UEFI firmware from
     its own partition; the ramdisk is the whole payload. That is the container
-    scripts/build-ipados18-bootimg-local.py builds from its v4 template.
+    scripts/build-ios27-bootimg-local.py builds from its v4 template.
     """
     header = bytearray(HEADER_BYTES)
     header[0:8] = b'ANDROID!'
@@ -146,7 +146,7 @@ def main():
     boot_args = 'keepsyms=1 cpus=%d' % args.cpus
     extra = [item for item in spec.get('kernel_args', []) if item.split('=', 1)[0] not in ('keepsyms', 'cpus')]
     boot_args += ''.join(' ' + item for item in extra)
-    # The manifest a local run stages: scripts/build-ipados18-bootimg-local.py
+    # The manifest a local run stages: scripts/build-ios27-bootimg-local.py
     # writes exactly these keys, and with --skip-image-verification the digests
     # of the kernel and the loader stay null.
     manifest = json.dumps({
@@ -166,7 +166,7 @@ def main():
     manifest_file.write_bytes(manifest)
 
     generated = work / 'payload/kernel.macho.adt.pong'
-    command = [sys.executable, str(device / 'scripts/make-pong-adt-ipados18.py'),
+    command = [sys.executable, str(device / 'scripts/make-pong-adt-ios27.py'),
                '--cpus', str(args.cpus),
                '--dram-size', hex(args.dram_size),
                '--window-size', hex(args.window_size),
@@ -203,7 +203,7 @@ def main():
     if image[HEADER_BYTES:HEADER_BYTES + 8] != MAGIC:
         raise SystemExit('the ramdisk does not begin with the PONGFAT1 envelope')
 
-    record = {'generator': 'scripts/make-pong-adt-ipados18.py',
+    record = {'generator': 'scripts/make-pong-adt-ios27.py',
               'container': {'format': 'android-boot-v4', 'header_bytes': BOOT_HEADER_V4_SIZE,
                             'kernel_bytes': 0, 'signature_bytes': 0,
                             'ramdisk_bytes': len(ramdisk), 'image_bytes': len(image),

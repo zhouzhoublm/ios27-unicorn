@@ -23,7 +23,7 @@ R=$(dirname "$DEVICE")                          # 工作根（CI 里是 workspac
 U="$R/UniXNU"
 UEFI="${UNIXNU_UEFI:-$R/uefi-unicorn}"
 OS_PROFILE="${OS_PROFILE:-$(sed -n 's/^os *= *"\(.*\)"/\1/p' "$DEVICE/board.toml" | head -1)}"
-OUT="$U/out/unicorn/${OS_PROFILE}/unicorn_ipados18"
+OUT="$U/out/unicorn/${OS_PROFILE}/unicorn_ios27"
 WIN=/mnt/d/iOS/unicorn-port/out
 
 KERNEL=""

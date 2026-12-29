@@ -147,14 +147,36 @@ jobs:
           # The iOS 27 feeds pin IOStorageFamily-337.100.1 for XNU, but the
           # inherited NativeUfs binding recipe compiles against the 323 headers
           # (the same two-pin arrangement as the original macOS workflow).
-          mkdir -p refer/ipados18
-          rm -rf refer/ipados18/IOStorageFamily-323
+          mkdir -p refer/ios27
+          rm -rf refer/ios27/IOStorageFamily-323
           git clone --quiet --depth 1 --branch IOStorageFamily-323 \
             https://github.com/apple-oss-distributions/IOStorageFamily.git \
-            refer/ipados18/IOStorageFamily-323
-          actual="$(git -C refer/ipados18/IOStorageFamily-323 rev-parse HEAD)"
+            refer/ios27/IOStorageFamily-323
+          actual="$(git -C refer/ios27/IOStorageFamily-323 rev-parse HEAD)"
           test "$actual" = "1b96f8f04b9dff4dc0277ac43625bf694e62c5aa"
           echo "IOStorageFamily-323 headers staged at $actual"
+
+      - name: Stage iPhone17,1 24A446 kernelcache for NativeUfs bindings
+        working-directory: device
+        run: |
+          set -euo pipefail
+          # prepare-ios27-storage.py reads the matching iPhone17,1 iOS 27
+          # kernelcache to derive IOBlockStorageDevice bindings. Only the
+          # KernelCache member is ranged from Apple's restore; the full IPSW
+          # is not downloaded into the repository.
+          URL=$(python3 -c "import tomllib,pathlib;print(tomllib.loads(pathlib.Path('board.toml').read_text(encoding='utf-8'))['ipsw']['url'])")
+          SIZE=$(curl -sIL "$URL" | tr -d '\r' | awk 'tolower($1)=="content-length:"{v=$2} END{print v}')
+          test -n "$SIZE"
+          echo "kernelcache source: $URL ($SIZE bytes restore)"
+          python3 scripts/prepare-ios27-components.py --remote --url "$URL" --size "$SIZE" \
+            --output-dir apple/ios27-24A446 --only KernelCache \
+            --expect-version 27.0.1 --expect-build 24A446 \
+            --expect-products iPhone17,1 --expect-device-classes d93ap \
+            --primary-product iPhone17,1 --primary-device-class d93ap
+          SRC=apple/ios27-24A446/components/kernelcache.release.iphone17
+          DST=apple/ios27-24A446/components/kernelcache.release.iphone17.decompressed/kernelcache.release.iphone17.decompressed
+          python3 scripts/decompress-ios27-kernelcache.py --im4p "$SRC" --output "$DST"
+          ls -l "$SRC" "$DST"
 
       - name: Install bounded build tools
         run: |

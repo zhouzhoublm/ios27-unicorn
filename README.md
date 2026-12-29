@@ -19,7 +19,7 @@
 | 真机启动 | ⚠ lc12 到 launchd 后 PID 1 退出 | namespace 7 / subcode 1；lc13 用于定位 `kern.hostname` EPERM，尚无结果 |
 | 触摸 FocalTech FTS | ⛔ 未实现 | DTS 节点 `disabled`；现有代码是 Goodix，不可当成本机触摸 |
 | GPU/显示用户态 | ⛔ 未在 iOS 27 到桌面 | A730 的 iPadOS 18 资料不能当作 iOS 27 验证结果 |
-| 从零编译/CI | ⚠ 已有流程，待结果 | `ios27-check` 已成功；`kernel-macos` runner 实跑已通过到 XNU 头文件安装、ArmDTPlatform/ArmCpu 编译，先后修复旧补丁目录、API 匿名限流，以及 NativeUfs 绑定所需的 `IOStorageFamily-323` 头文件准备；修复后的 run `52540838276` 等待 runner |
+| 从零编译/CI | ⚠ 已有流程，待结果 | `ios27-check` 已成功；`kernel-macos` runner 实跑已通过到 XNU 头文件、ArmDTPlatform/ArmCpu 与 IOStorageFamily-323 准备，最新失败点是 NativeUfs 需要的 iPhone17,1 24A446 kernelcache 未预热；已加入从 board URL 取 KernelCache 的步骤并把显式 ipados18 构建链改名为 ios27，待重跑 |
 
 最新交接与下一步见 [开发交接](docs/progress.md)。从 iPadOS 18 切到 iOS 27 的完整
 过程记录保留在 [历史进度](docs/progress-iphone-ios27.md)（截至 2026-12-22）；更晚的
@@ -38,8 +38,11 @@ lc11–lc13 结果以 [progress.md](docs/progress.md) 为准。
 | lc13 诊断补丁 | `patches/lc13-hostname-trace.patch`（可选，不在自动系列里） |
 | 固件来源 | `iPhone17,1_27.0.1_24A446_Restore.ipsw`，不提交到仓库 |
 
-`PongPlatform24`、`XNU_PONG_*`、`pong_*` 启动参数，以及脚本里仍带 `ipados18`
-的文件名，是为兼容共享 SM8475 代码保留的名字，**不是第二条基线**。
+`PongPlatform24`、`XNU_PONG_*`、`pong_*` 启动参数和部分 `*18` 用户态 ABI 符号是为
+兼容共享 SM8475 代码保留的名字，**不是第二条基线**。合并时已把构建链中显式的
+`ipados18` 脚本/路径改名为 `ios27`（`refer/ios27`、`build-xnu-ios27.sh`、
+`prepare-ios27-storage.py`、`decompress-ios27-kernelcache.py` 等）；残留的旧 GPU
+适配补丁与 `*18` 运行时源码不参与 kernel-macos 构建，不能当作 iOS 27 已验证代码。
 
 ## 快速开始
 
@@ -76,12 +79,13 @@ SDK 和已解析 `.config`；**仅克隆本仓库不能从零编译完整内核*
 `prelink=true` 才会额外构建 RELEASE fileset reference 并执行 `unixnu prelink`。
 上传 `kernel/`、`device-tree/` 与日志；不操作手机。
 离线检查 `ios27-check` 已在 GitHub 成功；`kernel-macos` 已实际跑过子模块/bootstrap/
-tree/DTB/补丁应用，先后修复共享配方仍引用已删除的 `patches/xnu-ipados18`，以及在
-`prepare-xnu-source.py` 恢复头文件时的 GitHub API 匿名限流（现在只向构建步骤传
-`github.token`），以及 NativeUfs 绑定所需的 `IOStorageFamily-323` 头文件准备（与
-XNU 的 337 feed 并行，不是第二条 OS 基线）。**尚无 runner 上的完整内核编译结果**。
-workflow 支持手动选择 `runner`（默认 `macos-26`）和 `prelink`（默认 false）；
-最新修复待 runner 实跑。不要把“已触发”写成“构建通过”。
+tree/DTB、XNU 补丁应用、DriverKit/TrustCache 头文件恢复、ArmDTPlatform/ArmCpu
+编译与 IOStorageFamily-323 头文件准备。已修复旧补丁目录引用、匿名 API 限流
+（现在只向构建步骤传 `github.token`）、323 头文件准备，以及 NativeUfs 绑定所需的
+iPhone17,1 **24A446** kernelcache 预热（workflow 从 board URL 只取 KernelCache 成员
+并解压到 `apple/ios27-24A446/`）。这些是互补的头文件/内核缓存版本，不是第二条 OS
+基线。**尚无 runner 上的完整内核编译结果**；workflow 支持手动选择 `runner`
+（默认 `macos-26`）和 `prelink`（默认 false）。不要把“已触发”写成“构建通过”。
 `.github/workflows/ios27-check.yml` 是可在 Ubuntu 24.04 上运行的离线配置/DTB 检查。
 
 ## 目录与合并来源
@@ -100,7 +104,7 @@ workflow 支持手动选择 `runner`（默认 `macos-26`）和 `prelink`（默�
 | `docs/progress.md` | **最新**交接（lc12/lc13） |
 | `docs/progress-iphone-ios27.md` | 历史详细记录，保留作证据链 |
 | `migration/format2/soc-seed/` | 固定的 SM8475 SoC 种子 |
-| `userland/`、`kits/*/build-support/` | 继承的硬件/用户态运行时实现，部分仍是 iPadOS 18 命名或适配；不是 iOS 27 全部完成的证明 |
+| `userland/`、`kits/*/build-support/` | 继承的硬件/用户态运行时实现；部分 `*18` 运行时符号和旧 GPU 补丁仍在，但未被 kernel-macos 选中，也不是 iOS 27 全部完成的证明 |
 
 已经从当前树移除：iPadOS 16/18 profile、iPadOS 18 的 defconfig、旧
 `patches/xnu-ipados18` 与 `patches/xnu` 迁移补丁、`migration/ipados18` 旧日志和
