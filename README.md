@@ -19,7 +19,7 @@
 | 真机启动 | ⚠ lc12 到 launchd 后 PID 1 退出 | namespace 7 / subcode 1；lc13 用于定位 `kern.hostname` EPERM，尚无结果 |
 | 触摸 FocalTech FTS | ⛔ 未实现 | DTS 节点 `disabled`；现有代码是 Goodix，不可当成本机触摸 |
 | GPU/显示用户态 | ⛔ 未在 iOS 27 到桌面 | A730 的 iPadOS 18 资料不能当作 iOS 27 验证结果 |
-| 从零编译/CI | ⚠ 已有流程，待结果 | `ios27-check` 已成功；`kernel-macos` 已跑到 storage 绑定（CI 日志出现 `Derived 178 original storage imports from 24A446 (190 slots)`）；随后发现合并漏掉 `drivers/PongProbe.h` 与 `PongPower` 依赖的 header-only `PongBootCapture`，均已恢复/按 MIT 原样引入，待重跑 |
+| 从零编译/CI | ⚠ 已有流程，待结果 | `ios27-check` 已成功；`kernel-macos` 已编译到 XNU 最终链接阶段（storage 绑定 `Derived 178 ...`）；唯一缺符号 `_native_pong_io_map` 已定位为 NativeUfs pin 错用 main（应为 `unicorn-usblog-iomap` 分支 `4508d3e2`），已恢复 pin，待重跑 |
 
 最新交接与下一步见 [开发交接](docs/progress.md)。从 iPadOS 18 切到 iOS 27 的完整
 过程记录保留在 [历史进度](docs/progress-iphone-ios27.md)（截至 2026-12-22）；更晚的

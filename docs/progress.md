@@ -156,6 +156,14 @@
   `LICENSE`、`README.md` 原样放入 `drivers/PongBootCapture/`；这不是 OS 基线，也
   不是 stub，许可证已登记到 `THIRD_PARTY_NOTICES.md`。`NativeRamBlock` 仍不需要
   （defconfig 关闭且原生路径不调用）。
+- run **52577418694**（主分支 `3478298`、`macos-26`）实际执行到第 16 步，
+  成功通过 storage 绑定、Arith/NativeUfs 编译与 XNU 编译，最终在链接
+  `mach.development.pong.unstripped.noctf` 时失败：`_native_pong_io_map` 未定义，
+  被 `k60_usblog.o` 引用。排查发现 NativeUfs 原设备仓 pin 是
+  `zhouzhoublm/pong-ufs` 的 `unicorn-usblog-iomap` 分支
+  `4508d3e2c8714aafe4865dc4b68952b7ad68222d`（其提交说明正是导出
+  `native_pong_io_map` 供 xnu-12377 PONG io_map 路径使用），而我在合并时
+  错用了 main 最新 `6d8066ff`。现已恢复原 pin `4508d3e2c...`；下一次重跑验证链接。
 - 下一次需重新触发 `runner=macos-26`、`prelink=false`，核对
   `PONG_BUILD_RESULT.json`、`build-*.log` 和 `mach.development.pong`；原生内核绿后再
   验证 `prelink=true`。不能用离线检查代替构建证据，也不能把 runner 排队/取消写成

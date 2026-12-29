@@ -12,7 +12,7 @@ workflow can check them out recursively:
 | `drivers/ArmDTPlatform` | `andyli386/pong-arm-dt-platform` | public mirror |
 | `drivers/AdrenoMetal` | `andyli386/AdrenoMetal` | public mirror; not enabled by the baseline defconfig |
 | `drivers/DarwinBoot24` | `andyli386/pong-darwin-boot24` | public mirror; runtime/payload support |
-| `drivers/NativeUfs` | `zhouzhoublm/pong-ufs` | user's fork; latest main commit includes unicorn GPT work |
+| `drivers/NativeUfs` | `zhouzhoublm/pong-ufs` | user's fork; pinned to `unicorn-usblog-iomap` (`4508d3e2`) which exports `native_pong_io_map` for xnu-12377 |
 | `drivers/PongAdreno` | `andyli386/pong-adreno` | public mirror; disabled in the baseline defconfig |
 | `drivers/PongMetal` | `andyli386/pong-metal` | public mirror; disabled in the baseline defconfig |
 | `drivers/PongPower` | `andyli386/pong-power` | public mirror; enabled by `CONFIG_XNU_PONG_POWER=y` |
@@ -25,7 +25,7 @@ Pinned commits recorded as gitlinks in the merged commit:
 - `ArmDTPlatform` `09ecfcf62ea109c036500d8a1dbf88ef234831b8`
 - `AdrenoMetal` `85832c3afdbc289f95b1939cd47ef8c33d87d0d5`
 - `DarwinBoot24` `86d300d3b21489b473973199b5b4ff3e77acfb2a`
-- `NativeUfs` `6d8066ff39f40304d17b9ddf2037e662e8958ca7`
+- `NativeUfs` `4508d3e2c8714aafe4865dc4b68952b7ad68222d`
 - `PongAdreno` `3e8ffa2424e7915a1cc35da14b043057a87707e7`
 - `PongMetal` `ccdbc294a9fa95b341fa6f926870ca07ddc663a4`
 - `PongPower` `c37179ed12ba7f981b2b088aea482b969085eb84`
