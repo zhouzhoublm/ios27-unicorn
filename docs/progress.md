@@ -98,9 +98,24 @@
   Python 3.12 在 Git Bash 执行 `bash scripts/prepare.sh` 成功，实际编译
   `dts/unicorn.dts` 得 6331 字节 DTB，SHA-256
   `c86af3fff131863b6717e7d67d2be79cf9fba6e1fd8ac0900215df2253c04a6a` 与参考完全一致。
-  本机仍没有 WSL/Linux 发行版、clang/Xcode SDK、交叉工具链和外部驱动/本地 XNU
-  工作树，因此本地只能推进到配置 + 真实 DTB 构建；完整内核编译仍需 Linux/macOS
-  环境或 CI runner，不能把 DTB 构建通过写成内核构建通过。
+  **WSL 本地构建进展（2026-12-29 晚继续）**：本机已启用 WSL 并把 Ubuntu 24.04
+  发行版安装到 `D:\WSL`（`ext4.vhdx` 动态磁盘在 D 盘），WSL 内安装了 git、Python
+  3.12、GCC/Clang、CMake、Ninja、dtc 1.7.0、unifdef、lld 等。在 WSL 中：
+  checkout 固定 UniXNU `0fc0fc1f`（framework 虽已有 Linux 工具链脚本但
+  `/opt/unixnu-linux` 尚未构建）；从已推送仓库克隆（含 10 个固定子模块）；
+  `bootstrap-unicorn.sh` 成功重建并校验 SM8475 种子 `a107f6ae…`、安装唯一 iOS 27
+  profile、运行 defconfig/fetch/status（继承值审计 9/9 OK）；`unixnu tree` 和
+  `dtc` 生成 `.config`、tree 与 `device-tree/hardware.dtb`（摘要与参考一致）。
+  本地 `kits/PongPlatform24/build-kernel.py` 已实际把 XNU 12377 解包、应用
+  `0001-pong-darwin25-12377.patch`、恢复 DriverKit/TrustCache 头文件并进入
+  `make installhdrs`；当前失败点是 WSL 缺 macOS 工具/自定义 Linux 工具链
+  （`/opt/unixnu-linux` 不存在，`ditto`、`unifdef` 已装本地兼容工具，
+  然后报 `/usr/bin/xcrun: No such file`、`sysctl hw.memsize` 等）。
+  因此**本地真实完成的是配置、DTB、bootstrap、源码获取和构建树/XNU 头文件阶段**，
+  尚未完成完整内核链接；不能把 DTB/树构建通过写成内核编译通过。
+  自定义工具链可由 `UniXNU/scripts/linux/setup-toolchain.py /opt/unixnu-linux`
+  构建（需可运行 LLVM/cctools 等），但本机总内存 8 GiB、WSL 仅约 4 GiB，构建
+  工具链有内存/时间风险，本次尚未启动全量 LLVM 构建；用户可随时决定是否继续。
   上一次 `kernel-macos` 的完整编译仍未通过。下一次需重新触发
   `runner=macos-26`、`prelink=false`，核对
   `PONG_BUILD_RESULT.json`、`build-*.log` 和 `mach.development.pong`；原生内核绿后再
