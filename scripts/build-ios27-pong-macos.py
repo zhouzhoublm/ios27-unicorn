@@ -41,10 +41,16 @@ def main():
         shutil.copytree(DEVICE/'scripts/linux',tree/'scripts/linux',dirs_exist_ok=True)
     link(DEVICE/'patches/xnu-ipados27',tree/'patches/xnu')
     (tree/'build').mkdir(exist_ok=True);(tree/'.cache').mkdir(exist_ok=True)
-    env={k:v for k,v in os.environ.items() if not k.startswith(('XNU_','UNIXNU_'))}
+    # Keep UNIXNU_* SDK/toolchain layout variables (the Linux xcrun shim
+    # reads UNIXNU_SDKROOT); drop XNU_* build switches because the selected
+    # defconfig below is authoritative for them.
+    env={k:v for k,v in os.environ.items() if not k.startswith('XNU_')}
     # XNU_ARCH_STRING selects arm64 vs arm64e for the kernel link; the filter above drops
     # every XNU_* name, so it is carried through explicitly.
     if os.environ.get('XNU_ARCH_STRING'):env['XNU_ARCH_STRING']=os.environ['XNU_ARCH_STRING']
+    # On Linux the xcrun shim discovers the host tools through this variable.
+    # The generic XNU_* filter must not drop the toolchain path set by wsl-kernel.py.
+    if os.environ.get('XNU_TOOLCHAIN_BIN'):env['XNU_TOOLCHAIN_BIN']=os.environ['XNU_TOOLCHAIN_BIN']
     env.update(DEVELOPER_DIR=str(a.developer_dir),JOBS=str(a.jobs),PONG_NATIVE_DRIVER_SOURCE=str(DEVICE),
         UNIXNU_IOS_TARGET='18.0',SCAN_BUILD='',DO_CTFMERGE='0',CTFINSERT='',CTFCONVERT='',CTFMERGE='',CTFDUMP='')
     if a.hardware_dtb:env['PONG_HARDWARE_DTB']=str(a.hardware_dtb.resolve())

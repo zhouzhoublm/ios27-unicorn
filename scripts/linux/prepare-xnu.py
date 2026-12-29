@@ -87,6 +87,21 @@ def rewrite_sources():
         tool.write_text(text)
         info('patched SETUP/kextsymboltool/kextsymboltool.c: lseek() on /dev/null is not a write error')
 
+    # Apple clang accepts the optional fourth __ptrauth argument
+    # "authenticates-null-values"; upstream clang's __ptrauth qualifier accepts
+    # only the key, address-discrimination and discriminator arguments. Drop
+    # only that Apple-only annotation in the two XNU headers for the Linux
+    # build; macOS/Xcode builds never run this rewrite.
+    for relative in ('libkern/os/base.h', 'iokit/IOKit/IOCircularDataQueueImplementation.h'):
+        header = XNU / relative
+        if not header.is_file():
+            continue
+        text = header.read_text()
+        new_text = text.replace(', "authenticates-null-values"', '')
+        if new_text != text:
+            header.write_text(new_text)
+            info(f'patched {relative}: dropped Apple-only ptrauth null annotation for upstream clang')
+
     (FAKEROOT / 'usr/include').mkdir(parents=True, exist_ok=True)
     shutil.copyfile(HERE / 'TargetConditionals.h', FAKEROOT / 'usr/include/TargetConditionals.h')
 
