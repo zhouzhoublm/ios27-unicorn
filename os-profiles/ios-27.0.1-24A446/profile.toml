@@ -1,4 +1,9 @@
-# iOS 27.0.1 • 24A446 • unicorn / SM8475
+# iPhone iOS 27.0.1 / 24A446 for Xiaomi 12S Pro (unicorn, SM8475).
+# The image identity is iPhone17,1 / D93AP (chip 33088, board 12) because that
+# is the Apple userland and device-tree input this port consumes; it is not a
+# claim that the hardware is an iPhone 16 Pro.
+# No Darwin 26 XNU source release exists yet: 24A446 runs on xnu-12377.121.6
+# with the Darwin 26 system calls/KPIs carried by patches/xnu-ipados27.
 [os]
 name = "ios-27.0.1-24A446"
 darwin = "25.5.0"
@@ -59,4 +64,6 @@ ui-reachability = 1
 sleep-disabled = 1
 
 [userdata]
+# OS and SystemOS are taken byte-for-byte from the restore. The device-side
+# UFS layout adds the Data window when the complete userdata image is built.
 windows = [{ name = "OS", component = "OS" }, { name = "SystemOS", component = "Cryptex1,SystemOS", optional = true }]

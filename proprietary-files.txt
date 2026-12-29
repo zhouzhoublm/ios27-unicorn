@@ -1,0 +1,16 @@
+# Apple inputs referenced by the iOS 27 board
+
+These names come from the iPhone17,1 iOS 27.0.1 (24A446) restore selected in
+`board.toml` and `os-profiles/ios-27.0.1-24A446/profile.toml`:
+
+KernelCache
+DeviceTree
+StaticTrustCache
+Cryptex1,SystemTrustCache
+OS
+Cryptex1,SystemOS
+
+Apple components remain outside source control in ignored local directories.
+This repository stores no Apple binary, decrypted image, trust cache or IPSW.
+Vendor firmware required by the SM8475 drivers is also local-only; do not
+commit QCA6490, Adreno730/GMU/ZAP, audio codec or other proprietary blobs.

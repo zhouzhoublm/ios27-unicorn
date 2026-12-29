@@ -1,0 +1,13 @@
+{
+  "ci_placeholder": false,
+  "note": "iOS 27.0.1/24A446 APFS volume UUIDs recorded for the 24A446 userdata image (OS, Cryptex1/SystemOS, Data). They are layout inputs, not secrets; regenerate from the current local image whenever the layout changes.",
+  "os": {
+    "uuid": "C3A4D926-411E-4365-9855-1B66A5CE0263"
+  },
+  "systemos": {
+    "uuid": "4CA34CCF-E9EF-470A-B7C5-BC4BC1B0B7AB"
+  },
+  "data": {
+    "uuid": "B0BF91BF-BD02-447D-A250-30E004935F4C"
+  }
+}

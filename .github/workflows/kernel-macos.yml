@@ -1,0 +1,258 @@
+name: kernel-macos
+
+# iOS 27.0.1 / 24A446 only. The workflow compiles the SM8475 Pong native kernel
+# on a macOS runner. Optional fileset prelink is off by default because it needs
+# the RELEASE reference kernel and is still a separate validation boundary.
+'on':
+  workflow_dispatch:
+    inputs:
+      jobs_count:
+        description: Parallel compiler jobs
+        required: true
+        default: '4'
+        type: string
+      volume_layout_file:
+        description: Repository path of the iOS 27 volume-layout JSON
+        required: true
+        default: 'volume-layouts/ios27-24A446-userdata-50541000318.json'
+        type: string
+      prelink:
+        description: Also build the fileset reference and run unixnu prelink
+        required: false
+        default: false
+        type: boolean
+
+permissions:
+  contents: read
+
+concurrency:
+  group: kernel-macos-${{ github.ref }}-${{ inputs.prelink }}
+  cancel-in-progress: false
+
+jobs:
+  kernel:
+    name: iOS 27 kernel (arm64e)
+    runs-on: macos-26
+    timeout-minutes: 360
+    env:
+      DEVICE: unicorn
+      OS_PROFILE: ios-27.0.1-24A446
+      WORK: ${{ github.workspace }}
+      UNIXNU_OUT: ${{ github.workspace }}/out-linux
+      # Public SM8475 mirror pins are in .gitmodules. The framework remains at
+      # the device repository's recorded 0fc0fc1f pin; XnuPrelink is checked out
+      # separately at its current arm64e/fileset-capable commit.
+      XNU_ARCH_STRING: arm64e
+      JOBS: ${{ inputs.jobs_count }}
+
+    steps:
+      - name: Checkout device repository and hardware submodules
+        uses: actions/checkout@v4
+        with:
+          path: device
+          submodules: recursive
+
+      - name: Checkout pinned UniXNU framework
+        uses: actions/checkout@v4
+        with:
+          repository: UniXNU/UniXNU
+          ref: 0fc0fc1f9ddd0fbd4787738afef38667df5e0a95
+          path: UniXNU
+
+      - name: Checkout arm64e fileset-capable XnuPrelink
+        uses: actions/checkout@v4
+        with:
+          repository: UniXNU/XnuPrelink
+          ref: 0ac4483f0ae82dda136c6fb831e43ddeb7924c30
+          path: UniXNU/kits/XnuPrelink
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Select Xcode
+        run: |
+          set -euo pipefail
+          sudo xcode-select -s /Applications/Xcode.app
+          xcodebuild -version
+          xcrun --sdk iphoneos --show-sdk-path
+
+      - name: Check offline iOS 27 baseline
+        working-directory: device
+        run: |
+          set -euo pipefail
+          python3 scripts/check.py
+          python3 -m compileall -q scripts kits
+
+      - name: Platform seed (optional; required for payload/ADT steps)
+        env:
+          CHIP_ID: ${{ secrets.UNIXNU_UNIQUE_CHIP_ID }}
+        run: |
+          set -euo pipefail
+          if [ -z "${CHIP_ID:-}" ]; then
+            echo 'UNIXNU_UNIQUE_CHIP_ID is not set: continuing with kernel compile only.'
+            exit 0
+          fi
+          python3 - <<'PY'
+          import os, re, sys
+          v = os.environ.get('CHIP_ID', '').strip()
+          if not re.fullmatch(r'[0-9a-fA-F]{8}([0-9a-fA-F]{8})?', v):
+              sys.exit('secret UNIXNU_UNIQUE_CHIP_ID must be 8 or 16 hex digits')
+          open('device/.unique-chip-id', 'w').write(v + '\n')
+          print('platform seed accepted (value not printed)')
+          PY
+
+      - name: Seed the local volume layout
+        env:
+          VOLUME_LAYOUT_FILE: ${{ inputs.volume_layout_file }}
+        run: |
+          set -euo pipefail
+          mkdir -p private-inputs
+          cp "device/${VOLUME_LAYOUT_FILE}" private-inputs/volume-layout.json
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          layout = json.loads(Path('private-inputs/volume-layout.json').read_text())
+          if layout.get('ci_placeholder'):
+              raise SystemExit('volume layout still holds placeholders')
+          for key in ('os', 'systemos', 'data'):
+              if len(layout.get(key, {}).get('uuid', '')) != 36:
+                  raise SystemExit('no usable %s uuid' % key)
+          print('volume layout accepted')
+          PY
+
+      - name: Bootstrap pinned profile, SM8475 seed and feeds
+        working-directory: device
+        run: |
+          set -euo pipefail
+          bash scripts/bootstrap-unicorn.sh --unixnu ../UniXNU --soc ../soc-seed
+          test -d "$WORK/build/unicorn/tree" || mkdir -p "$WORK/build/unicorn/tree"
+          OUT="$UNIXNU_OUT/unicorn/$OS_PROFILE/unicorn_ios27"
+          test -f "$OUT/.config"
+          grep -E '^(CONFIG_XNU_(ARMCPU|ARM_DT_PLATFORM|CRYPTO_BOOTSTRAP|NATIVE_UFS|OWNER_CACHE_MOUNT|OWNER_DATA_MOUNT|OWNER_DATA_UFS|PONG_POWER|PONG_APFS_DEBUG|PONG_RAMOOPS_CONSOLE|PONG_VOLATILE_PANIC_LOG)=|CONFIG_XNU_PONG_WIFI=)' "$OUT/.config" || true
+
+      - name: Install bounded build tools
+        run: |
+          set -euo pipefail
+          for t in cmake ninja unifdef; do
+            command -v "$t" >/dev/null || { echo "missing from runner image: $t"; exit 1; }
+          done
+          brew_formula() {
+            command -v "$2" >/dev/null 2>&1 && { echo "$2: already present"; return 0; }
+            for attempt in 1 2; do
+              if perl -e 'alarm 360; exec @ARGV' -- brew install --quiet "$1"; then return 0; fi
+              echo "brew install $1: attempt $attempt failed or timed out"
+            done
+            return 1
+          }
+          brew_formula dtc dtc || {
+            echo 'dtc: building from source'
+            rm -rf "$RUNNER_TEMP/dtc" && git clone --quiet --depth 1 https://github.com/dgibson/dtc "$RUNNER_TEMP/dtc"
+            make -C "$RUNNER_TEMP/dtc" -j4 dtc >/dev/null
+            sudo install -m 755 "$RUNNER_TEMP/dtc/dtc" /usr/local/bin/dtc
+          }
+          brew_formula lzfse lzfse || {
+            echo 'lzfse: building from source'
+            rm -rf "$RUNNER_TEMP/lzfse" && git clone --quiet --depth 1 https://github.com/lzfse/lzfse "$RUNNER_TEMP/lzfse"
+            cmake -S "$RUNNER_TEMP/lzfse" -B "$RUNNER_TEMP/lzfse/build" -DCMAKE_BUILD_TYPE=Release >/dev/null
+            cmake --build "$RUNNER_TEMP/lzfse/build" -j4 >/dev/null
+            sudo cmake --install "$RUNNER_TEMP/lzfse/build" >/dev/null
+          }
+          brew_formula mtools mformat || {
+            echo 'mtools: building from source'
+            rm -rf "$RUNNER_TEMP/mtools" && git clone --quiet --depth 1 https://github.com/tomotaos/mtools "$RUNNER_TEMP/mtools"
+            ( cd "$RUNNER_TEMP/mtools" && (autoreconf -i >/dev/null 2>&1 || true) && ./configure --prefix=/usr/local >/dev/null && make -j4 >/dev/null )
+            sudo make -C "$RUNNER_TEMP/mtools" install >/dev/null
+          }
+          for t in dtc lzfse; do command -v "$t" >/dev/null || { echo "missing after install: $t"; exit 1; }; done
+          command -v mformat >/dev/null || echo 'mformat missing (not required for native kernel compile)'
+
+      - name: Assemble iOS 27 build tree
+        working-directory: UniXNU
+        run: |
+          set -euo pipefail
+          export UNIXNU_DEVICE="$WORK/device"
+          python3 ./unixnu tree -D ../device
+          OUT="$UNIXNU_OUT/unicorn/$OS_PROFILE/unicorn_ios27"
+          test -d "$OUT/tree"
+          test -f "$OUT/.config"
+          ls -la "$OUT/tree" | head -30
+
+      - name: Compile unicorn hardware DTB
+        working-directory: device
+        run: |
+          set -euo pipefail
+          OUT="$UNIXNU_OUT/unicorn/$OS_PROFILE/unicorn_ios27"
+          mkdir -p "$OUT/device-tree"
+          dtc -I dts -O dtb -i "$WORK/device/dts" -o "$OUT/device-tree/hardware.dtb" "$WORK/device/dts/unicorn.dts"
+          ls -l "$OUT/device-tree/hardware.dtb"
+
+      - name: Build iOS 27 Pong kernel (arm64e)
+        working-directory: device
+        env:
+          UNIXNU_DEVICE: ${{ github.workspace }}/device
+        run: |
+          set -euo pipefail
+          OUT="$UNIXNU_OUT/unicorn/$OS_PROFILE/unicorn_ios27"
+          echo "== key configuration =="
+          grep -E 'CONFIG_XNU_(ARMCPU|ARM_DT_PLATFORM|CRYPTO_BOOTSTRAP|NATIVE_UFS|OWNER_CACHE_MOUNT|OWNER_DATA_MOUNT|OWNER_DATA_UFS|PONG_POWER|PONG_WIFI|PONG_APFS_DEBUG|PONG_RAMOOPS_CONSOLE|PONG_VOLATILE_PANIC_LOG)=' "$OUT/.config" || true
+          set +e
+          python3 kits/PongPlatform24/build-kernel.py \
+            --artifact-dir "$OUT/kernel" \
+            --tree "$OUT/tree" \
+            --config-path "$OUT/.config" \
+            --hardware-dtb "$OUT/device-tree/hardware.dtb" \
+            --jobs "$JOBS"
+          rc=$?
+          set -e
+          if [ "$rc" -ne 0 ]; then
+            echo "=== kit builder failed (rc=$rc); recent logs ==="
+            find "$WORK" -maxdepth 6 -type f \( -name 'build-*.log' -o -name 'pong-kernel*.log' \) -print 2>/dev/null | tail -20
+            tail -120 "$WORK/build/unicorn/build-"*.log 2>/dev/null || true
+            exit "$rc"
+          fi
+          test -s "$OUT/kernel/mach.development.pong"
+          shasum -a 256 "$OUT/kernel/mach.development.pong"
+          ls -l "$OUT/kernel"
+
+      - name: Build RELEASE fileset reference (optional prelink input)
+        if: ${{ inputs.prelink }}
+        working-directory: device
+        timeout-minutes: 180
+        run: |
+          set -euo pipefail
+          OUT="$UNIXNU_OUT/unicorn/$OS_PROFILE/unicorn_ios27"
+          python3 scripts/build-fileset-release-reference.py --tree "$WORK/build/unicorn/tree" --lto
+          REF="$WORK/build/unicorn/tree/build/xnu/fileset-reference/mach.release.bcm2837.unstripped.noctf"
+          test -s "$REF"
+          mkdir -p "$OUT/tree/build/xnu/fileset-reference"
+          cp "$REF" "$OUT/tree/build/xnu/fileset-reference/"
+          ls -l "$OUT/tree/build/xnu/fileset-reference/"
+
+      - name: Prelink with XnuPrelink (optional)
+        if: ${{ inputs.prelink }}
+        working-directory: UniXNU
+        timeout-minutes: 120
+        env:
+          UNIXNU_DEVICE: ${{ github.workspace }}/device
+        run: |
+          set -euo pipefail
+          OUT="$UNIXNU_OUT/unicorn/$OS_PROFILE/unicorn_ios27"
+          python3 ./unixnu prelink -D ../device
+          ls -l "$OUT/kernel"
+
+      - name: Upload kernel, device tree and logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: unicorn-ios27-kernel
+          retention-days: 14
+          if-no-files-found: warn
+          path: |
+            out-linux/unicorn/ios-27.0.1-24A446/unicorn_ios27/kernel/*
+            out-linux/unicorn/ios-27.0.1-24A446/unicorn_ios27/device-tree/*
+            out-linux/unicorn/ios-27.0.1-24A446/unicorn_ios27/logs/*
+            out-linux/ipsw/*
+            build/unicorn/build-*.log
+            build/unicorn/tree/build/xnu/fileset-reference/*.log

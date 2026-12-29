@@ -1,4 +1,7 @@
-# iOS 27.0.1 • 24A446 • unicorn / SM8475
+# iOS 27.0.1 (24A446) source dependencies for unicorn / SM8475.
+# There is no Darwin 26 XNU source release yet: 12377.121.6 is the documented
+# baseline and the Darwin 26 KPIs are carried by patches/xnu-ipados27.
+
 [[source]]
 name = "xnu"
 kind = "refer"
@@ -7,6 +10,7 @@ ref = "xnu-12377.121.6"
 commit = "ac9718fb1af618d5ce8678d0dc6e8a58f252216f"
 darwin = "25.5.0"
 version = "12377.121.6"
+# 12377 carries iokit/DriverKit itself; TrustCache headers come from the last tag that ships them.
 driverkit_tag = "xnu-12377.121.6"
 trustcache_tag = "xnu-8796.101.5"
 
@@ -31,6 +35,8 @@ git = "https://github.com/apple-oss-distributions/AvailabilityVersions.git"
 ref = "AvailabilityVersions-157.2"
 commit = "149b1777f3e8c2133042d8e188f72e3adf6a7110"
 
+# IOStorageFamily-337.100.1, the iOS 27 pin. The SM8475 platform source set
+# separately pins IOStorageFamily-323 for a few legacy header-only helpers.
 [[source]]
 name = "IOStorageFamily"
 kind = "refer"
@@ -38,9 +44,14 @@ git = "https://github.com/apple-oss-distributions/IOStorageFamily.git"
 ref = "IOStorageFamily-337.100.1"
 commit = "7edb88fbae296fb7c8ce2f64e115e116e566d51c"
 
+# SM8475 source is pinned independently inside this repository. The source
+# repository name is historical; the seed has no iPadOS-specific content.
 [[source]]
 name = "sm8475"
 kind = "soc"
 git = "https://github.com/Chengdong-Yu/UniXNU-pong.git"
 path = "migration/format2/soc-seed"
-commit = "0cf2a58d9d24dc522c0736d9544337c1f8e4cb88"
+commit = "f62243e56a30472deed9112631b2480ab461df3e"
+
+# PongPlatform24 is not a feed source: the kit ships in this repository at
+# kits/PongPlatform24, so the resolver takes it from the device directory.

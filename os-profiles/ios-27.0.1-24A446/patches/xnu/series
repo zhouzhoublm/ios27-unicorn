@@ -1,0 +1,4 @@
+# The OS-specific XNU changes for this board are carried by the complete
+# xnu-12377 aggregate in device:patches/xnu-ipados27/series.
+# Kept as a comment-only series so the profile has the standard layout;
+# never add upstream iPadOS-only patches here without checking the rebase.

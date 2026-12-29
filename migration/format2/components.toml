@@ -1,0 +1,21 @@
+
+[[component]]
+id = "PongPlatform24"
+kind = "kit"
+function = "Pong SM8475 hardware aggregate: A730, QCA6490, UFS, input and power"
+scope = "device"
+repository = "https://github.com/zhouzhoublm/ios27-unicorn.git"
+# The kit ships in this repository. The component name is retained as the
+# community Pong SM8475 identity; it is not an upstream Adreno740/WCN7850 claim.
+revision = "local"
+path = "kits/PongPlatform24"
+hardware = ["SM8475", "Adreno730", "QCA6490", "FocalTech FTS"]
+os_abi = ["ios-27.0.1-24A446"]
+board_dependencies = ["unicorn live DT", "modem/vendor firmware", "iPhone17,1 24A446 kernelcache"]
+verified_devices = []
+dependencies = []
+source_files = ["drivers/ArmCpu/ArmCpu.cpp", "drivers/PongWifi/PongWifiPlatform.cpp", "drivers/PongPower/PongAudio.cpp"]
+runtime_identifiers = ["NativeAdreno", "PongAudioService", "PongAudioUserClient", "PongUfsBlock", "DarwinBoot24.efi"]
+build_stage = "kernel"
+build = ["{component}/build-with-runtime.py", "--artifact-dir", "{out}/kernel", "--tree", "{tree}"]
+outputs = ["kernel/mach.development.pong"]

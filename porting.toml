@@ -1,0 +1,137 @@
+# unicorn (Xiaomi 12S Pro, SM8475) — iOS 27.0.1 / 24A446.
+# Host build results and device observations are recorded separately.
+schema_version = 1
+
+[device]
+name = "unicorn"
+soc = "SM8475"
+os_profile = "ios-27.0.1-24A446"
+summary = "Xiaomi 12S Pro (unicorn, SM8475) UniXNU iOS 27.0.1 (24A446) device baseline; lc12 reached launchd/PID 1, lc13 added diagnostics and was built but not booted."
+
+[[area]]
+id = "configuration"
+status = "implemented"
+components = ["PongPlatform24"]
+paths = ["board.toml", "feeds.toml", "configs/unicorn_ios27_defconfig", "configs/unicorn_ios27_ci_defconfig", "os-profiles/ios-27.0.1-24A446/profile.toml", "dts/unicorn.dts", "verified-facts.json"]
+inputs = ["unicorn live DT and read-only proc/sysfs dumps", "iPhone17,1 iOS 27.0.1 24A446 restore as Apple userland/DT source", "SM8475 seed under migration/format2/soc-seed"]
+configuration = ["single OS profile ios-27.0.1-24A446", "xnu 12377.121.6 / Darwin 25.5.0 / arm64e", "unicorn local and CI defconfig selected from the iOS 27 baseline", "board userdata geometry updated to the 2026-12-29 read-only measurement"]
+procedure = ["python3 scripts/check.py", "python3 scripts/sources.py [--fetch]", "bash scripts/prepare.sh when dtc is available", "bash scripts/bootstrap-unicorn.sh --unixnu ../UniXNU --soc ../soc-seed for a framework checkout"]
+findings = ["The two original repositories disagreed on OS, userdata geometry and reported progress; the merged tree keeps only iOS 27 and uses the newer lc12/lc13 handoff.", "Pong and ipados18 fragments in scripts are compatibility names retained for shared SM8475 code."]
+completion = ["offline configuration, patch-series and lc13 manifest checks"]
+limits = ["No kernel compilation or device flash was performed by the merge itself.", "A fresh checkout is not a complete compile environment."]
+next_action = ["Compare local boot results against docs/progress.md before changing the board."]
+evidence = [
+  {kind = "source", reference = "scripts/check.py", result = "validates the iOS 27 profile, feeds, firmware manifest, defconfig, patch series and lc13 digest manifest"},
+  {kind = "source", reference = "manifests/lc13.json", result = "181 changed/new file digests relative to xnu ac9718fb; does not contain the source changes themselves"}
+]
+
+[[area]]
+id = "firmware"
+status = "device-verified"
+components = ["PongPlatform24"]
+paths = ["board.toml", "docs/evidence/m1-menu.md", "docs/evidence/m3-payload-menu.md"]
+inputs = ["Mu-Silicium/EDK2 firmware tree", "unicorn live DT as FdtBlob", "K60/mondrian-derived MemoryMapLib"]
+configuration = ["UEFI FD base 0xA7400000, size 0x300000", "DarwinBoot memory window kept from bring-up baseline"]
+procedure = ["Earlier fastboot boot of UEFI M1/M3 images; no persistent flash."]
+findings = ["A UniXNU menu appeared on the phone and volume/power keys could operate it.", "The menu result predates the iOS 27 merge and is not proof of the iOS 27 kernel display stack."]
+completion = ["UEFI bring-up menu observed on device (historical evidence)"]
+limits = ["The firmware repository is external to this merged source tree.", "Firmware/image build was not re-run during the merge."]
+next_action = ["Use a built, verified iOS 27 payload when testing the current baseline."]
+evidence = [
+  {kind = "device", reference = "docs/evidence/m1-menu.md", result = "RAM-only fastboot boot showed the UniXNU menu; device then returned to recovery for read-only collection"}
+]
+
+[[area]]
+id = "kernel"
+status = "implemented"
+components = ["PongPlatform24", "XnuPrelink"]
+paths = ["patches/xnu-ipados27/series", "patches/xnu-ipados27/0001-pong-darwin25-12377.patch", "patches/lc13-hostname-trace.patch", "manifests/lc13.json", "docs/progress.md", "docs/wsl.md"]
+inputs = ["xnu-12377.121.6 at ac9718fb1af618d5ce8678d0dc6e8a58f252216f", "rebased Darwin 26 device patch series", "local adapted XNU worktree (not published in full)", "iPhone17,1 24A446 kernelcache for prelink"]
+procedure = ["Use the existing WSL workspace with scripts/wsl-kernel.py; the merge did not rebuild it.", "lc13 incremental build: SHA-256 of mach.development.pong 447d43d342e04df7aa9b0e0d262dbccc089bb72a989f821c1cc7d55d727b3c8d (from the old handoff)."]
+findings = ["lc12 reached launchd, created a system domain and then PID 1 exited with namespace 7 / subcode 1.", "The fatal assertion was traced to setting kern.hostname returning EPERM; the refusing layer is not yet proven.", "lc13 only adds PONG_HOSTNAME diagnostic logging and was compiled, not packaged or booted."]
+completion = ["lc12 device observation to launchd/system-domain creation; lc13 host build success reported in docs/progress.md"]
+limits = ["No SpringBoard/desktop result.", "The exact lc13 source tree is only represented by file digests plus the optional diagnostic patch; the rest of the local changes are not reconstructible from this repository.", "No clean-room build from this tree was verified."]
+next_action = ["Boot lc13 from the existing workspace, record kernel/image digests first, then search sanitized logs for PONG_HOSTNAME markers."]
+evidence = [
+  {kind = "device", reference = "docs/progress.md", result = "lc12: hello, Restore environment starting, system domain created, PID 1 exited; no SpringBoard"},
+  {kind = "host-build", reference = "docs/progress.md", result = "lc13 mach.development.pong built; no device result recorded"}
+]
+
+[[area]]
+id = "storage"
+status = "implemented"
+components = ["PongPlatform24"]
+paths = ["board.toml", "dts/unicorn.dts", "verified-facts.json", "configs/unicorn_ios27_defconfig"]
+inputs = ["UFS 1d84000.ufshc, SPI 265, SMMU StreamID 0xe0, 2 lanes, reset GPIO 210", "sda36 userdata and sda64 iosroot measured geometry"]
+configuration = ["CONFIG_XNU_NATIVE_UFS=y, CONFIG_XNU_OWNER_DATA_UFS=y", "owner volume UUIDs intentionally blank in the repository defconfig; local build uses the current layout", "userdata 4K LBA 3013120..60945402; iosroot 4K LBA 60945403..61731834"]
+procedure = ["Read /sys/block/sda/sda{36,64}/{start,size}, /dev/block/by-name and live DT; no writes."]
+findings = ["iosroot is a separate empty 3 GiB partition immediately after userdata.", "The earlier published userdata geometry belonged to a different 512 GB device/provisional layout and was replaced with the target measurement."]
+completion = ["UFS/windows were used by the userland bring-up described in progress-iphone-ios27.md; this merge only verifies documented facts, not a new mount."]
+limits = ["No evidence of an installed iOS filesystem on iosroot.", "Do not write userdata/iosroot from these measurements alone."]
+next_action = ["Inspect current volumes read-only before any installation; keep backups and verify geometry again."]
+evidence = [
+  {kind = "device", reference = "docs/HARDWARE-FACTS.md", result = "sda36/sda64 geometry from 2026-12-29 recovery sysfs; iosroot first 2048 bytes zero and unmounted"},
+  {kind = "source", reference = "docs/progress.md", result = "lc12 passed userland bring-up to launchd system-domain creation"}
+]
+
+[[area]]
+id = "display"
+status = "planned"
+components = ["PongPlatform24"]
+paths = ["dts/unicorn.dts", "configs/pong-display-sm8475.json", "docs/PANEL-L2S-DCS.txt"]
+inputs = ["panel qcom,mdss_dsi_l2s_38_0c_0a_dsc_cmd, 1440x3200, DSC 10bpc, LTPO 120/90/60/40/30/24 Hz"]
+configuration = ["CONFIG_XNU_NATIVE_MOBILE_DISPLAY=n, CONFIG_XNU_NATIVE_LEGACY_DISPLAY=n, CONFIG_XNU_NATIVE_ADRENO=n in the baseline defconfig", "unicorn-touch is disabled in the board DTS"]
+procedure = ["UEFI simple-framebuffer path was observed earlier; iOS 27 display stack not verified."]
+findings = ["The UEFI menu proved only basic firmware output, not the Apple display/GPU path."]
+completion = ["not reached on iOS 27"]
+limits = ["No SpringBoard/desktop evidence; panel PHY/timing still needs verification."]
+next_action = ["Keep display optional until a versioned, verified iOS 27 driver and logs exist."]
+evidence = [
+  {kind = "source", reference = "docs/HARDWARE-FACTS.md", result = "panel identity from bootargs/live DT; 1440x3200 and DSC from live DT"}
+]
+
+[[area]]
+id = "input"
+status = "planned"
+components = ["PongPlatform24"]
+paths = ["dts/unicorn.dts", "verified-facts.json"]
+inputs = ["FocalTech FTS, SPI 0x990000, IRQ GPIO 21, RST GPIO 20, 12 MHz, coordinates 14400x32000", "power key PON PPID 0x13, volume-up TLMM GPIO 6"]
+configuration = ["unicorn-buttons DTS values from the phone", "unicorn-touch node status=disabled until a driver exists"]
+procedure = ["Recorded from live DT and input-devices dump; only historical UEFI key observation exists."]
+findings = ["unicorn is not Goodix; the pinned UniXNU stock Goodix/Pong input code cannot be treated as this phone's touch driver.", "Volume-up differs from pong: TLMM GPIO 6 instead of PON 0x18d."]
+completion = ["not reached on iOS 27"]
+limits = ["No Apple/XNU FocalTech FTS driver is implemented in this repository."]
+next_action = ["Write and validate a board-specific FTS SPI driver before enabling the DTS node."]
+evidence = [
+  {kind = "source", reference = "docs/HARDWARE-FACTS.md", result = "FTS bus/interrupt/reset/coordinates and key wiring measured on device"}
+]
+
+[[area]]
+id = "gpu-wifi-audio-usb"
+status = "planned"
+components = ["PongPlatform24"]
+paths = ["configs/unicorn_ios27_defconfig", "configs/pong-wifi-sm8475.json", "configs/pong-usb-sm8475.json", "configs/pong-power-sm8475.json", "configs/pong-native-sources.toml"]
+inputs = ["Adreno 730 v3 / A730", "QCA6490 over PCIe RC0, wlan-en GPIO 80, perst GPIO 94", "DWC3 + eUSB2 + fsa4480"]
+configuration = ["Baseline defconfig disables CONFIG_XNU_PONG_WIFI and native Adreno/mobile display paths for the boot experiment; hardware plumbing is retained for later work."]
+procedure = ["Keep optional probes non-fatal where applicable; require per-subsystem device evidence."]
+findings = ["Earlier iPadOS 18 driver work is not proof of iOS 27 Wi-Fi/GPU/audio/USB correctness."]
+completion = ["not verified on iOS 27"]
+limits = ["No desktop-level device verification; GPU/display, Wi-Fi, PCM audio and USB remain open."]
+next_action = ["After the kernel reaches stable userspace, enable one subsystem at a time with logs."]
+evidence = [
+  {kind = "source", reference = "docs/progress-iphone-ios27.md", result = "driver notes and historical experiments; status is not averaged with later lc12 result"}
+]
+
+[[area]]
+id = "repository-hygiene"
+status = "implemented"
+components = []
+paths = ["README.md", "docs/progress.md", "docs/HARDWARE-FACTS.md", "drivers/README.md", ".github/workflows"]
+inputs = ["zhouzhoublm/UniXNU-unicorn-1 and zhouzhoublm/ios27-unicorn"]
+configuration = ["single iOS 27 baseline", "legacy iPadOS profiles/defconfigs/patch series/docs removed", "broken self-referential .gitmodules removed"]
+procedure = ["Reviewed both archives and the device repository git tree; merged content, adapted checks/docs and kept hardware code."]
+findings = ["Original driver submodule repositories are only partially reachable; they are documented as local prerequisites instead of publishing broken links.", "A historical progress document contained GB18030 double-encoded text; it was recovered and marked as historical."]
+completion = ["merged working tree and offline checks"]
+limits = ["The merge does not fabricate missing driver sources, local build tools or unpublished lc13 changes."]
+next_action = ["Review the merged tree and push only source/config/docs; never commit secrets or images."]
+evidence = []

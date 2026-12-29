@@ -36,7 +36,7 @@ def main():
         require(path.is_dir(), f'缺少目录：{path}')
     for path in (clt / 'bin/xnu-host-cc', tc / 'llvm/bin/clang'):
         require(path.is_file() and os.access(path, os.X_OK), f'工具不可执行：{path}')
-    config = tomllib.loads((dev / 'local.toml').read_text())
+    config = tomllib.loads((dev / 'local.toml').read_text(encoding='utf-8'))
     require(config.get('pong_build', {}).get('tree') == str(tree), 'pong_build.tree 与实际工程不一致')
     revision = subprocess.check_output(['git', '-C', xnu, 'rev-parse', 'HEAD'], text=True).strip()
     require(revision == 'ac9718fb1af618d5ce8678d0dc6e8a58f252216f', 'XNU 基线不匹配')

@@ -1,12 +1,15 @@
-# 在新环境准备 iOS 27 开发基线
+# 从零准备 iOS 27 开发基线
 
-以下命令以 Ubuntu 24.04 为准。Windows 可使用 WSL 2，建议把源码放在 Linux 文件系统中，避免大小写和符号链接问题。无需连接手机。
+本页对应合并后的 `ios27-unicorn`。在新环境里能复现的是**配置、补丁清单和设备树校验**；
+完整内核编译还需要本地已有的 Pong 硬件源码、交叉工具链、SDK 和 Apple 系统输入，见文末。
 
-## 1. 安装与初始化
+## 1. 基础工具与克隆
+
+以 Ubuntu 24.04 / WSL 2 为例：
 
 ```bash
 sudo apt update
-sudo apt install git python3 device-tree-compiler
+sudo apt install git python3 python3-venv device-tree-compiler
 git clone --single-branch --branch main https://github.com/zhouzhoublm/ios27-unicorn.git
 cd ios27-unicorn
 python3 --version
@@ -15,42 +18,86 @@ python3 scripts/check.py
 bash scripts/prepare.sh
 ```
 
-若使用本地副本，跳过克隆，直接进入仓库。要求 Python ≥ 3.11，实测 3.12.3、DTC 1.7.0。检查脚本仅使用标准库。
+要求 Python ≥ 3.11。`check.py` 只使用标准库、不联网，也不修改设备或源码树。
 
-`configs/unicorn.dts` 包含板级内存与保留区，引用 `sm8475.dtsi` 的 CPU 和平台节点。输出目录 `out/unicorn-24A446/` 保存 `hardware.dtb`、系统配置、依赖清单及本机 defconfig。设备树的参考 SHA-256 为 `c86af3fff131863b6717e7d67d2be79cf9fba6e1fd8ac0900215df2253c04a6a`。若不一致，先对比 DTC 版本和源码，勿直接替换参考值。重复运行前备份并改名原输出目录。
+`scripts/prepare.sh` 在 `out/unicorn-ios27-24A446/` 写入：
 
-`unicorn_ios27_ci_defconfig` 只供编译验证；不要用它代替本地配置。defconfig 不是合并后的最终 `.config`，卷标识必须来自当前生成的卷布局，不能复制其他设备的值。
+- `hardware.dtb`（`dts/unicorn.dts` 引用同目录的 `dts/sm8475.dtsi`）；
+- `board.toml`、`feeds.toml`；
+- 两个 iOS 27 defconfig 与 OS profile 快照。
 
-## 2. 获取并验证系统输入
+参考 SHA-256 为
+`c86af3fff131863b6717e7d67d2be79cf9fba6e1fd8ac0900215df2253c04a6a`。
+它来自原 `ios27-unicorn` 的 dtc 1.7.0 产物；若不一致，先比较 dtc 版本与 DTS，
+不要直接替换参考值。**`unicorn_ios27_ci_defconfig` 只供编译验证，不能代替本地配置或
+最终 `.config`；卷 UUID 必须来自当前生成的卷布局。**
 
-按[首页链接](../README.md#固件不入库)下载，保留原文件名。可使用浏览器，或在仓库根运行：
+## 2. 获取并验证 iOS 27 固件
+
+输入是 iPhone17,1 的 iOS 27.0.1 / 24A446 restore，不是给手机刷 IPSW：
 
 ```bash
 mkdir -p inputs
-url=$(python3 -c 'import json; print(json.load(open("manifests/resources.json"))["firmware"][0]["url"])')
+url=$(python3 -c 'import json; print(json.load(open("manifests/resources.json", encoding="utf-8"))["firmware"][0]["url"])')
 curl -fL -C - -o "inputs/${url##*/}" "$url"
 python3 scripts/check.py --ipsw
 ```
 
-下载地址已返回 HTTP 200；长度来自响应头。SHA-256 `9db5b0f66889580d20cb650dd729a48a665ec2d0985eb8b753a70618627f832a` 来自已有构建配置，本次未重新下载整包。校验按流读取，不需要把整个文件放入内存。已有文件可用 `--root /路径` 指定包含 `inputs/` 的目录。若地址失效，按产品号和构建号重新查找 Apple 发布来源；长度或哈希不符时停止，勿混用其他版本。
+已记录的 URL、长度（12,314,583,077 字节）和 SHA-256 在
+[manifests/resources.json](../manifests/resources.json) 与
+[OS profile](../os-profiles/ios-27.0.1-24A446/profile.toml)。下载地址和历史校验值
+来自已有配置；本次合并未重新下载整包。已有文件可用 `--root /含 inputs 的目录`。
+地址失效时按产品号和构建号重新查找；长度或哈希不符就停止，不要混用其他版本。
 
-## 3. 锁定源码
+## 3. 固定源码
 
 ```bash
-python3 scripts/sources.py           # 仅显示来源与提交
-python3 scripts/sources.py --fetch   # 下载至 out/sources/
+python3 scripts/sources.py           # 只显示来源与提交
+python3 scripts/sources.py --fetch   # 下载到 out/sources/
 ```
 
-脚本分别检出 UniXNU、XNU、libplatform、libdispatch、AvailabilityVersions、IOStorageFamily。逐一验证提交和工作区；网络中断、提交不可获取或本地改动都会停止。保留已有工作，先把不完整目录改名再重试，不要直接切换到上游最新分支。SoC 板级输入已随仓库提供；清单的 `soc` 项说明原始来源，不参与自动拉取。
+脚本分别检出 UniXNU、XNU、libplatform、libdispatch、AvailabilityVersions、
+IOStorageFamily。`sm8475` 在 `feeds.toml` 中是仓库内的 SoC seed 来源，不参与远程拉取。
+固定 XNU 是 `xnu-12377.121.6` / `ac9718fb...`，Darwin `25.5.0`；目标系统仍是
+iOS 27.0.1 / 24A446，开发目标为 `DEVELOPMENT_ARM64_PONG` / arm64e。
 
-系统版本和开源内核版本是两件事：目标为 `24A446`，已记录的内核基线是 Darwin 25.5.0 / `xnu-12377.121.6`，架构 `arm64e`，开发目标 `DEVELOPMENT_ARM64_PONG`。上游原始 XNU 不等于已移植内核。
+`unixnu` 设备仓入口：
 
-## 4. 从配置走到可启动系统还缺什么
+```bash
+# ../UniXNU 是上面获取的框架检出；脚本会安装本仓库唯一的 iOS 27 profile
+bash scripts/bootstrap-unicorn.sh --unixnu ../UniXNU --soc ../soc-seed
+```
 
-已有可用 WSL 工作区时，直接转到 [WSL 本地内核构建](wsl.md)。下列缺口针对从空环境重建。
+它重建 SM8475 种子、安装 profile、写 `local.toml`，再运行
+`unixnu defconfig unicorn_ios27_defconfig / fetch / status`。
+注意这一步的 `fetch` 可能因为网络、私有依赖或工具链缺失而失败，失败时不要继续打包。
 
-1. 独立整理 Linux 交叉工具链、SDK 头文件、平台驱动和完整的设备适配差异。现有工程使用 `/opt/unixnu-linux` 下的 clang 与配套工具，普通 Linux clang 不能视为等价替换。
-2. 以本仓库的设备树、系统配置和本地 defconfig 生成构建树。核对最终配置、依赖提交和[源码指纹](../manifests/lc13.json)，再验证开发内核产物。指纹不能还原缺失的源码。
-3. 系统卷、预链接产物和启动镜像是本地生成物，没有可验证的公开下载地址。本仓库未提供独立打包链，也不自动操作设备。请将这些步骤和内核编译分开验收。
+## 4. 从配置到可启动系统还缺什么
 
-新增可复现步骤时，记录输入版本、命令、预期输出、失败条件和实测范围。不要把仅在原工作区成功的步骤标记为干净构建通过。
+1. **Pong 硬件源码**：`.gitmodules` 已恢复 10 个公开来源并固定提交；
+   `NativeRamBlock`（基线关闭且原生路径不调用）与 `PongBootCapture`（当前脚本未引用）
+   无公开镜像，未声明为子模块。见 [drivers/README.md](../drivers/README.md)。
+   在克隆后运行 `git submodule update --init --recursive`。
+2. **交叉工具链和 SDK**：原工作区使用 `/opt/unixnu-linux`（clang、CommandLineTools、
+   `XcodeDefault.xctoolchain`、fakeroot SDK）；普通 Linux clang 不能等价替换。
+3. **本地已验证的 XNU 树**：`manifests/lc13.json` 只给出 181 个变更文件的摘要，
+   不能还原未发布的 lc11/lc12/lc13 源码。请保留原工作区的
+   `.cache/xnu-work`，用 `scripts/check.py --xnu <实际XNU树>` 核对，不要清理或重置它。
+4. **系统卷、预链接与启动镜像**：OS/SystemOS 来自 IPSW；Data 卷和 userdata 镜像在本地生成；
+   预链接还需要 `XnuPrelink`（由框架检出提供）和 iPhone17,1 kernelcache。
+   本仓库不包含这些大文件，也没有公开可验证的二进制下载地址。
+5. **真机边界**：本仓库没有已验证的触摸驱动，也没有证明 iOS 27 已到桌面。
+   当前隔离记录以 [progress.md](progress.md) 为准。
+
+需要云端编译时，使用手动触发的 `.github/workflows/kernel-macos.yml`
+（macOS 26 runner，固定 OS profile，默认只编原生 arm64e 内核；`prelink=true` 才做
+可选 fileset prelink）。workflow 会检出子模块、pinned UniXNU 与 XnuPrelink；
+本合并只完成了语法检查，尚未在 runner 上验证，详见 [progress.md](progress.md)。
+
+## 5. 验收口径
+
+- 只把 `python3 scripts/check.py`（以及有 dtc 时的 `prepare.sh`）当作**离线配置检查**。
+- 只把本地有 `PONG_BUILD_RESULT.json`、`build_complete: true` 且产物非空的增量构建
+  当作**内核编译通过**。
+- 只把脱敏后的真机日志和明确版本（lc12/lc13）当作**上机证据**。
+- 不要把编译成功、镜像摘要或无设备 CI 成功写成“可启动”或“移植完成”。

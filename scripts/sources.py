@@ -8,8 +8,8 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--fetch', action='store_true', help='实际执行下载；默认只显示计划')
     args = parser.parse_args()
-    framework = json.loads((ROOT / 'manifests/resources.json').read_text())['framework']
-    sources = tomllib.loads((ROOT / 'configs/feeds.toml').read_text())['source']
+    framework = json.loads((ROOT / 'manifests/resources.json').read_text(encoding='utf-8'))['framework']
+    sources = tomllib.loads((ROOT / 'feeds.toml').read_text(encoding='utf-8'))['source']
     items = [('UniXNU', framework['url'], framework['commit'])]
     items.extend((s['name'], s['git'], s['commit']) for s in sources if s['kind'] == 'refer')
     for name, url, commit in items:

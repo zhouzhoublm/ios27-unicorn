@@ -1,0 +1,224 @@
+schema_version = 2
+
+[board]
+name = "unicorn"
+soc = "SM8475"
+soc_source = "sm8475"
+# The single OS baseline of this repository: iPhone iOS 27.0.1 / 24A446.
+# The profile ships at os-profiles/ and is installed into the UniXNU checkout
+# by scripts/migrate-pong-format2.py before profiles are resolved.
+os_profile = "ios-27.0.1-24A446"
+description = "Xiaomi 12S Pro (unicorn, SM8475): UniXNU iOS 27 bring-up"
+kit = "unicorn"
+
+# Apple userland and device-tree inputs. iPhone17,1 is the source of those
+# inputs, not the target hardware (the phone is a Xiaomi 12S Pro).
+[ipsw]
+url = "https://updates.cdn-apple.com/2026FallFCS/59ffd938-75b6-41e5-af04-f4295ee8aeb3/iPhone17,1_27.0.1_24A446_Restore.ipsw"
+product = "iPhone17,1"
+version = "27.0.1"
+build = "24A446"
+device_class = "d93ap"
+chip_id = 33088
+board_id = 12
+fetch = ["KernelCache", "DeviceTree", "StaticTrustCache", "Cryptex1,SystemTrustCache"]
+
+[components]
+# Community Pong SM8475 hardware kit. PongPlatform24 is retained as the
+# component identity so existing recipes and archive names keep their ABI.
+include = ["PongPlatform24", "XnuPrelink"]
+# XnuPrelink is a tool kit (scope="tool", build_stage="prelink"). It is listed
+# explicitly so unixnu tree links it into tree/kits/XnuPrelink for prelink.
+
+[device_tree]
+source = "device:dts/unicorn.dts"
+include_dirs = ["soc:dts"]
+
+[kernel]
+defconfig = "unicorn_ios27_defconfig"
+config_fragments = ["arch:configs/common.config", "soc:configs/sm8475.config", "os:configs/ipados.config"]
+# The complete Darwin 26 rebase for xnu-12377.121.6 lives in this device series.
+# The OS profile's own series is intentionally comment-only.
+patch_series = ["device:patches/xnu-ipados27/series"]
+# The Pong aggregate is built by the kit and copied to the path below. Keep the
+# archive recipe list empty: an arch-level archive list would build BCM2837
+# providers instead of this board's SM8475 aggregate.
+archives = ["component:PongPlatform24"]
+
+[kernel.prelink]
+# XnuPrelink is supplied by the framework checkout. The device copy under
+# kits/NativePrelink is an older iOS 16 continuation and is not selected here.
+tool = "kits/XnuPrelink/emit_prelink.py"
+kernel = "build/xnu/ios-obj/DEVELOPMENT_ARM64_PONG/mach.development.pong"
+slide = "-0x1000000"
+# 24A446 root set. The arm64e iPhone fileset path may also need a symbol-bearing
+# RELEASE comparison kernel; see [kernel.prelink] extra_args below.
+roots = [
+  "com.apple.AppleFSCompression.AppleFSCompressionTypeZlib",
+  "com.apple.driver.AppleARMPlatform",
+  "com.apple.driver.AppleARMWatchdogTimer",
+  "com.apple.driver.AppleAudioClockLibs",
+  "com.apple.driver.AppleEffaceableStorage",
+  "com.apple.driver.AppleIISController",
+  "com.apple.driver.AppleM2ScalerCSCDriver",
+  "com.apple.driver.AppleMobileFileIntegrity",
+  "com.apple.driver.ApplePMGR",
+  "com.apple.driver.IODARTFamily",
+  "com.apple.filesystems.apfs",
+  "com.apple.iokit.CoreAnalyticsFamily",
+  "com.apple.iokit.IOAVFamily",
+  "com.apple.iokit.IOAudio2Family",
+  "com.apple.iokit.IOCECFamily",
+  "com.apple.iokit.IOCryptoAcceleratorFamily",
+  "com.apple.iokit.IOGPUFamily",
+  "com.apple.iokit.IOHDCPFamily",
+  "com.apple.iokit.IOMobileGraphicsFamily",
+  "com.apple.iokit.IOReportFamily",
+  "com.apple.iokit.IOSlowAdaptiveClockingFamily",
+  "com.apple.iokit.IOStorageFamily",
+  "com.apple.iokit.IOSurface",
+  "com.apple.kec.Libm",
+  "com.apple.kec.corecrypto",
+  "com.apple.kext.AppleMatch",
+  "com.apple.kext.CoreTrust",
+  "com.apple.security.AppleImage4",
+  "com.apple.security.sandbox",
+  "com.apple.iokit.IOHIDFamily",
+  "com.apple.iokit.IOHIDEventDriver",
+]
+# The fileset prelink needs the comparison reference produced by
+# scripts/build-fileset-release-reference.py. The optional workflow prelink
+# step builds it and copies it to this path inside the assembled tree.
+extra_args = ["--fileset-reference", "build/xnu/fileset-reference/mach.release.bcm2837.unstripped.noctf", "--allow-missing"]
+
+[firmware]
+config = "unicorn"
+dsc = "Platforms/Xiaomi/unicornPkg/unicorn.dsc"
+fd = "Build/unicornPkg/{target}_CLANGPDB/FV/SILICIUM_UEFI.fd"
+preflight = ["scripts/build-hardware-dtb.py"]
+patches = [
+  "Resources/MuPatches/AsmMacroLib.patch",
+  "Resources/MuPatches/Auth-Service.patch",
+  "Resources/MuPatches/Boot-Manager.patch",
+  "Resources/MuPatches/Timer.patch",
+  "Resources/MuPatches/Usb-Bus.patch",
+  "Resources/MuPatches/Exception-TailDump.patch",
+]
+packages = [
+  "{uefi}",
+  "{uefi}/Platforms/Xiaomi",
+  "{tree}/package",
+  "{uefi}/Platforms/Xiaomi/DarwinBootPkg",
+  "{edk2}",
+  "{uefi}/Common/Mu",
+  "{uefi}/Common/Mu_OEM_Sample",
+  "{uefi}/Silicon/Qualcomm",
+  "{uefi}/Silicon/Silicium",
+  "{uefi}/Silicium-ACPI",
+  "{uefi}/Silicium-ACPI/Platforms/Xiaomi",
+  "{uefi}/Silicium-ACPI/Silicon/Qualcomm",
+]
+
+[firmware.defines]
+DEVICE_MODEL = "0"
+ENABLE_SECUREBOOT = "0"
+MEMORY_PROTECTION = "TRUE"
+SHIP_MODE = "FALSE"
+BUILDID_STRING = "UniXNU-Unicorn"
+PONG_INITRD_DISK_ENABLED = "1"
+
+[payload]
+title = "Unicorn iPhone iOS 27.0.1"
+volume = "UNIXNU"
+size_mib = 96
+tools = true
+timeout = 15
+# Boot command line for the iOS 27 developmental kernel. The array must stay
+# below 1023 ASCII bytes because DarwinBoot passes a 1024-byte buffer.
+kernel_args = [
+  "-v",
+  "keepsyms=1",
+  "cpus=1",
+  "pong_allow_unauthenticated_root=1",
+  "cs_enforcement_disable=1",
+  "cs_library_val_enable=0",
+  "amfi_get_out_of_my_way=1",
+  "-apfs_shared_datavolume",
+  "debug=0x14e",
+  "serial=3",
+  "pong_disable_swap=1",
+  "pong_skip_setup=1",
+  "pong_adsp=2",
+  "pong_audio=2",
+  "pong_ufs_readwrite=1",
+  "ignition_level=1",
+  "dyld_flags=0x8",
+  "launchd_rd=md0",
+  "pong_init_trace=1",
+  "applog=1",
+  "applog_name=launchd,backboardd,SpringBoard,containermanagerd,lsd,runningboardd,logd_helper,powerd",
+  "pong_software_keybag=1",
+  "pong_display=1",
+  "pong_boot_snapshot=1",
+  "fb_threads=4",
+  "pong_software_ui=0",
+  "pong_ui_software=0",
+  "pong_touch=1",
+  "pong_buttons=1",
+  "pong_init_path=/pong/init",
+  "pong_build=ios27-24A446",
+  "pong_gpu_scanout=1",
+  "pong_gpu_pool_mib=0",
+  "pong_metal_global=1",
+  "pong_gpu_lock_max=1",
+  "pong_usb=1",
+  "pong_usb_mux=1",
+  "pong_usb_iphone=1",
+  "pong_rootful=1",
+  "use_contiguous_hint=0",
+  "-no_slto_panic",
+  "kt_fixed_zones=120",
+]
+
+[payload.adt]
+# DarwinBoot memory window. Kept from the bring-up baseline; the full 4 GiB
+# window did not allocate on unicorn. Tune only with a verified local build.
+owned_memory_size = "0x12000000"
+# The restore's own disk images are mounted from the UFS windows; the packed
+# ramdisk only holds the small seed.
+packed_data_ramdisk = false
+# Never commit the platform seed. Supply it as UNIXNU_UNIQUE_CHIP_ID.
+unique_chip_id = "required"
+# iPhone17,1 BuildIdentity chip id; matches [ipsw] and the OS profile.
+chip_id = "33088"
+
+[userdata]
+# Physical userdata measured on the target (4096-byte LBAs):
+#   sda36: 3013120..60945402 (57,932,283 blocks)
+# The Android userdata partition was reduced by exactly 3 GiB and the adjacent
+# iosroot partition (sda64: 60945403..61731834, 786432 blocks) was created.
+# These values describe geometry only. Do not flash userdata or iosroot
+# without a current backup and an explicit installation decision.
+first_lba = 3013120
+last_lba = 60945402
+lba_bytes = 4096
+windows = [
+  { name = "OS", component = "OS" },
+  { name = "SystemOS", component = "Cryptex1,SystemOS", optional = true },
+]
+
+[package]
+# UniXNU framework checkout relative to this repository.
+unixnu = "../UniXNU"
+
+[package.defconfig]
+"ios-27.0.1-24A446" = "unicorn_ios27_defconfig"
+
+[bootimg]
+dtb = "build/unicorn/unicorn.dtb"
+
+[bootimg.image]
+# Header v0 is what unixnu packs and verifies; Android's v4 vendor_boot
+# container is produced separately by the local boot-image scripts.
+header_version = 0
+pagesize = 4096

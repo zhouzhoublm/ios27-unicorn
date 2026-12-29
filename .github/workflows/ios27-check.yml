@@ -1,0 +1,42 @@
+name: ios27-check
+
+'on':
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  offline-config:
+    name: iOS 27 offline configuration check
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Check single OS baseline and Python sources
+        run: |
+          set -euo pipefail
+          python3 scripts/check.py
+          python3 -m compileall -q scripts kits
+          count="$(find os-profiles -mindepth 1 -maxdepth 1 -type d | wc -l)"
+          test "$count" -eq 1
+          test -d os-profiles/ios-27.0.1-24A446
+
+      - name: Install device-tree-compiler
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y device-tree-compiler
+
+      - name: Compile unicorn hardware DTB
+        run: |
+          set -euo pipefail
+          mkdir -p out/ci
+          dtc -I dts -O dtb -i dts -o out/ci/hardware.dtb dts/unicorn.dts
+          echo "c86af3fff131863b6717e7d67d2be79cf9fba6e1fd8ac0900215df2253c04a6a  out/ci/hardware.dtb" | sha256sum -c -
+          ls -l out/ci/hardware.dtb

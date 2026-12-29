@@ -1,0 +1,32 @@
+# Public SM8475 hardware sources used by the iOS 27 kernel workflow.
+# Mirrors are pinned to exact commits; the workflow checks them out recursively.
+[submodule "drivers/ArmCpu"]
+	path = drivers/ArmCpu
+	url = https://github.com/andyli386/pong-arm-cpu.git
+[submodule "drivers/ArmDTPlatform"]
+	path = drivers/ArmDTPlatform
+	url = https://github.com/andyli386/pong-arm-dt-platform.git
+[submodule "drivers/AdrenoMetal"]
+	path = drivers/AdrenoMetal
+	url = https://github.com/andyli386/AdrenoMetal.git
+[submodule "drivers/DarwinBoot24"]
+	path = drivers/DarwinBoot24
+	url = https://github.com/andyli386/pong-darwin-boot24.git
+[submodule "drivers/NativeUfs"]
+	path = drivers/NativeUfs
+	url = https://github.com/zhouzhoublm/pong-ufs.git
+[submodule "drivers/PongAdreno"]
+	path = drivers/PongAdreno
+	url = https://github.com/andyli386/pong-adreno.git
+[submodule "drivers/PongMetal"]
+	path = drivers/PongMetal
+	url = https://github.com/andyli386/pong-metal.git
+[submodule "drivers/PongPower"]
+	path = drivers/PongPower
+	url = https://github.com/andyli386/pong-power.git
+[submodule "drivers/PongUsb"]
+	path = drivers/PongUsb
+	url = https://github.com/andyli386/pong-usb.git
+[submodule "drivers/PongWifi"]
+	path = drivers/PongWifi
+	url = https://github.com/andyli386/pong-wifi.git

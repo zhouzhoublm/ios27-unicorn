@@ -1,5 +1,36 @@
 # 开发交接：先确认正在测试哪个版本
 
+本页是合并后仓库的**最新状态**（2026-12-29 整理）。设备仓来自
+`zhouzhoublm/UniXNU-unicorn-1`，本页与 lc13 资料来自 `zhouzhoublm/ios27-unicorn`。
+当前只保留 iOS 27.0.1 / 24A446 基线；更早的 iPadOS 18 → iOS 27 过程记录见
+[progress-iphone-ios27.md](progress-iphone-ios27.md)（截至 2026-12-22）。
+
+## 2026-12-29 — 单基线合并与 kernel-macos 流程
+
+- 合并方向：`UniXNU-unicorn-1` 提供 SM8475 设备树、硬件组件和构建配方；
+  `ios27-unicorn` 提供 iOS 27 defconfig、离线校验、lc13 清单和最新进度。
+- 当前树只保留 `ios-27.0.1-24A446`：旧 iPadOS 16/18 profile、defconfig、
+  `patches/xnu-ipados18`、`patches/xnu`、`migration/ipados18` 和双基线 workflow 已移除。
+- `.github/workflows/kernel-macos.yml` 已重写为 iOS 27 单流程（`workflow_dispatch`，
+  `macos-26`）：递归检出 10 个已固定公开提交的 SM8475 驱动镜像 → checkout 固定
+  UniXNU `0fc0fc1f...` 与 XnuPrelink `0ac4483f...` → 安装唯一 iOS 27 profile →
+  `unixnu defconfig/tree` → 编译 `dts/unicorn.dts` → 以 `XNU_ARCH_STRING=arm64e`
+  调 `kits/PongPlatform24/build-kernel.py`。产物上传 `kernel/`、`device-tree/` 和日志。
+  可选 `prelink=true` 才构建 RELEASE fileset reference 并执行 `unixnu prelink`；
+  默认只编原生开发内核，减少不必要失败。workflow 不下载整包 IPSW、不打包 userdata、
+  不访问、刷写或重启手机。
+- 驱动子模块：原设备仓的 `.gitmodules` 多数指向自己或已失效的地址，不能直接用于 CI。
+  当前用 `andyli386` 的公开镜像与 `zhouzhoublm/pong-ufs`，并按 gitlink 固定提交；
+  `NativeRamBlock`（基线 defconfig 关闭且原生路径不调用其构建）和 `PongBootCapture`
+  （当前脚本未引用）没有可用公开镜像，未声明为子模块。详见 `drivers/README.md`。
+- 离线核对：`python3 scripts/check.py`、`python3 -m compileall -q scripts kits` 通过；
+  两个 workflow 通过 YAML 解析（PyYAML）与 Git Bash `bash -n`。**这些是本地静态检查，
+  不等于 GitHub runner 已构建成功。** 合并时本机没有 macOS/Xcode、交叉工具链或已准备好的
+  WSL 源码树，因此没有重新编译内核，也没有触发或声称 kernel-macos CI 绿。
+- 下一步：先推送并触发 `kernel-macos` 默认输入（`prelink=false`），确认 bootstrap、
+  `unixnu tree` 和 kit 编译；成功后再单独验证 `prelink=true`。如果 runner 失败，
+  以工件/日志中的 `PONG_BUILD_RESULT.json`、`build-*.log` 为准，不要把离线检查改写成构建成功。
+
 | 版本 | 已观察到的结果 | 结论边界 |
 |---|---|---|
 | lc11 | 冷启动内存映射调整后，先前的 libobjc 崩溃未再出现；随后遇到 pthread 调用绑定问题 | 不是桌面启动成功 |
@@ -13,7 +44,8 @@
 | lc12 `boot-ios27.img` | `9257aa46d89aff59866cd8af75f97c1efdc98404422b485ef3e1e227b92e8278` |
 | lc13 `mach.development.pong` | `447d43d342e04df7aa9b0e0d262dbccc089bb72a989f821c1cc7d55d727b3c8d` |
 
-原工作区实际 XNU 位于 `build/unicorn/tree/.cache/xnu-work`，不是输出目录下的同名副本。后者在本次核对时较旧。以下命令从本仓库运行，`WORK` 指向已有工程根目录：
+原工作区实际 XNU 位于 `build/unicorn/tree/.cache/xnu-work`，不是输出目录下的同名副本。
+后者在本次核对时较旧。以下命令从本仓库运行，`WORK` 指向已有工程根目录：
 
 ```bash
 WORK="$HOME/12s-ios"

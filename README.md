@@ -1,28 +1,133 @@
-# 小米 12S Pro 上的 iOS 27
+# unicorn iOS 27.0.1（24A446）
 
-**实验目标**：通过 UniXNU 在小米 12S Pro（unicorn，SM8475，12 GiB）上运行 iOS 27.0.1，构建号 `24A446`。这是开发资料和可验证的复现起点，不是可直接刷入的系统。
+小米 12S Pro（**unicorn / 2206122SC / SM8475 / 12 GiB**）的 UniXNU 设备仓。
+本仓库由 `zhouzhoublm/UniXNU-unicorn-1` 的设备树、驱动接线、构建脚本与
+`zhouzhoublm/ios27-unicorn` 的 iOS 27 配置、lc13 清单和实测记录合并而成，
+**当前只保留 iOS 27.0.1 / 24A446 这一条 OS 基线**。
 
-**截至 2026-12-27**：lc12 已在真机执行到 `launchd` 创建 system 域，随后 PID 1 退出，尚未进入桌面。lc13 增加了失败日志，已编译，未打包、未上机。[查看证据与下一步](docs/progress.md)
+> 这不是可直接刷入的系统。最新已实测到 `launchd` 创建 system 域后 PID 1 退出；
+> lc13 只增加调试日志并已编译内核，**尚未打包、尚未上机**，未进入 SpringBoard。
 
-| 你要做什么 | 从哪里开始 |
-|---|---|
-| 在新电脑重新开发 | [环境、固件、源代码和设备树](docs/reproduce.md) |
-| 在现有 WSL 工作区编译内核 | [预检、增量编译、产物验收](docs/wsl.md) |
-| 接手已有工程 | [比对 lc13 源码和产物](docs/progress.md) |
-| 核对机型与依赖 | [系统配置](configs/profile.toml) · [源码版本](configs/feeds.toml) · [外部资源清单](manifests/resources.json) |
+## 当前状态（有证据的范围）
 
-在 Ubuntu 24.04 / WSL 中，从仓库根目录运行：
+| 层 | 状态 | 证据边界 |
+| --- | --- | --- |
+| 机型/硬件 | ✅ 真机只读采集 | `getprop`、live FDT、`/proc/iomem`、`/proc/meminfo`、sysfs 分区 |
+| iOS 27 配置 | ✅ 可离线校验 | iOS 27.0.1 / 24A446，iPhone17,1 / D93AP 输入，xnu `12377.121.6` |
+| 板级 DTS | ✅ 基线可生成 DTB | `dts/unicorn.dts`，38 个保留区；本机无 `dtc`，合并后未重编 DTB |
+| 内核构建 | ✅ lc13 增量构建成功 | 开发树不在本仓库；`manifests/lc13.json` 仅保存 181 个变更文件指纹 |
+| 真机启动 | ⚠ lc12 到 launchd 后 PID 1 退出 | namespace 7 / subcode 1；lc13 用于定位 `kern.hostname` EPERM，尚无结果 |
+| 触摸 FocalTech FTS | ⛔ 未实现 | DTS 节点 `disabled`；现有代码是 Goodix，不可当成本机触摸 |
+| GPU/显示用户态 | ⛔ 未在 iOS 27 到桌面 | A730 的 iPadOS 18 资料不能当作 iOS 27 验证结果 |
+| 从零编译/CI | ⚠ 已有流程，未实跑 | `.github/workflows/kernel-macos.yml` 已改为 iOS 27 单流程；本机未触发 GitHub runner，不能称为 CI 已通过 |
+
+最新交接与下一步见 [开发交接](docs/progress.md)。从 iPadOS 18 切到 iOS 27 的完整
+过程记录保留在 [历史进度](docs/progress-iphone-ios27.md)（截至 2026-12-22）；更晚的
+lc11–lc13 结果以 [progress.md](docs/progress.md) 为准。
+
+## 唯一基线
+
+| 项 | 值 |
+| --- | --- |
+| OS profile | `os-profiles/ios-27.0.1-24A446/profile.toml` |
+| 系统/构建 | iOS 27.0.1 / `24A446` |
+| Apple 输入身份 | `iPhone17,1` / D93AP / chip `33088` / board `12`（**目标硬件仍是小米 12S Pro**） |
+| XNU | Darwin `25.5.0` / `xnu-12377.121.6` @ `ac9718fb1af618d5ce8678d0dc6e8a58f252216f` |
+| 设备 | `unicorn` / SM8475 / `unicorn_ios27_defconfig` |
+| XNU 补丁系列 | `patches/xnu-ipados27/series` → `0001-pong-darwin25-12377.patch` |
+| lc13 诊断补丁 | `patches/lc13-hostname-trace.patch`（可选，不在自动系列里） |
+| 固件来源 | `iPhone17,1_27.0.1_24A446_Restore.ipsw`，不提交到仓库 |
+
+`PongPlatform24`、`XNU_PONG_*`、`pong_*` 启动参数，以及脚本里仍带 `ipados18`
+的文件名，是为兼容共享 SM8475 代码保留的名字，**不是第二条基线**。
+
+## 快速开始
+
+要求 Python ≥ 3.11；编译 DTB 还需 `device-tree-compiler`。
 
 ```bash
-python3 scripts/check.py
-bash scripts/prepare.sh
-python3 scripts/sources.py
+python3 scripts/check.py          # 离线校验 profile、feeds、补丁、lc13 清单
+python3 scripts/sources.py        # 只显示 pinned 源码来源，不下载
+bash scripts/prepare.sh           # 需要 dtc；在 out/ 生成 hardware.dtb 和配置快照
 ```
 
-前三步不联网。成功时设备树应显示 `hardware.dtb: OK`；最后一条只列出待获取的源码。**已验证范围为配置、板级设备树和本地源码指纹，不包括从零编译整套内核或生成可启动镜像。**
+`scripts/check.py --ipsw --root <含 inputs/ 的目录>` 才会校验本地 IPSW；不会自动下载。
+源码/固件准备步骤见 [从零准备基线](docs/reproduce.md)。
 
-## 固件不入库
+### 在已有 WSL 工作区继续编译
 
-[从 Apple CDN 下载 iPhone17,1 iOS 27.0.1（24A446）](https://updates.cdn-apple.com/2026FallFCS/59ffd938-75b6-41e5-af04-f4295ee8aeb3/iPhone17,1_27.0.1_24A446_Restore.ipsw) · 12,314,583,077 字节。`iPhone17,1` 是系统素材来源，目标硬件仍是小米 12S Pro。不要把 IPSW 直接写入手机。
+这次合并保留了上一阶段的 WSL 入口：
 
-仅保留源码、配置、诊断补丁、文档和摘要。`inputs/`、`out/`、个人设备信息、原始日志与系统镜像不得提交。上游代码和固件遵循各自的许可条款。
+```bash
+export WORK="$HOME/12s-ios"       # 已有工程根目录
+python3 scripts/wsl-kernel.py     # 只预检，不编译
+python3 scripts/wsl-kernel.py --build --jobs 4
+```
+
+详见 [WSL 内核构建](docs/wsl.md)。它依赖已有的设备工程、适配后的 XNU、交叉工具链、
+SDK 和已解析 `.config`；**仅克隆本仓库不能从零编译完整内核**。
+`manifests/lc13.json` 记录的本地变更没有以完整源码形式发布，不能从指纹反推出补丁。
+
+### GitHub Actions（macOS）
+
+`.github/workflows/kernel-macos.yml` 只接受手动触发，固定 OS 为 `ios-27.0.1-24A446`：
+递归检出公开 SM8475 驱动镜像和固定版本的 UniXNU/XnuPrelink，安装唯一 iOS 27 profile，
+组装构建树、编译硬件 DTB，并以 arm64e 编 Pong 原生内核。默认 `prelink=false`；
+`prelink=true` 才会额外构建 RELEASE fileset reference 并执行 `unixnu prelink`。
+上传 `kernel/`、`device-tree/` 与日志；不操作手机。
+**合并时只做了 YAML/Bash 语法检查，尚未在 GitHub runner 上实跑。**
+`.github/workflows/ios27-check.yml` 是可在 Ubuntu 24.04 上运行的离线配置/DTB 检查。
+
+## 目录与合并来源
+
+| 路径 | 内容 / 来源 |
+| --- | --- |
+| `board.toml` | 设备仓主体配置，已改为 iOS 27（OS、IPSW、defconfig、payload、实测 userdata 几何） |
+| `os-profiles/ios-27.0.1-24A446/` | 唯一 OS profile，含 `configs/ipados.config` 与标准系列目录 |
+| `feeds.toml` | iOS 27 的 XNU/libplatform/libdispatch/AvailabilityVersions/IOStorageFamily 固定 pin |
+| `configs/unicorn_ios27*_defconfig` | 来自 `ios27-unicorn`；本地配置与仅用于编译验证的 CI 配置 |
+| `dts/unicorn.dts`、`dts/sm8475.dtsi` | 板级 DTS 与 SM8475 种子（seed 中同一份） |
+| `manifests/` | `resources.json` 与 lc13 工作树指纹（来自 `ios27-unicorn`） |
+| `patches/xnu-ipados27/` | 合并后的 12377 XNU 设备补丁系列 |
+| `kits/PongPlatform24/` | SM8475 硬件聚合构建入口（保留社区组件名） |
+| `scripts/check.py`、`sources.py`、`prepare.sh`、`wsl-kernel.py` | 原 `ios27-unicorn` 的 iOS 27 工具，已适配新目录 |
+| `docs/progress.md` | **最新**交接（lc12/lc13） |
+| `docs/progress-iphone-ios27.md` | 历史详细记录，保留作证据链 |
+| `migration/format2/soc-seed/` | 固定的 SM8475 SoC 种子 |
+| `userland/`、`kits/*/build-support/` | 继承的硬件/用户态运行时实现，部分仍是 iPadOS 18 命名或适配；不是 iOS 27 全部完成的证明 |
+
+已经从当前树移除：iPadOS 16/18 profile、iPadOS 18 的 defconfig、旧
+`patches/xnu-ipados18` 与 `patches/xnu` 迁移补丁、`migration/ipados18` 旧日志和
+双基线 workflow；原指向错误仓库的 `.gitmodules` URL 已替换为固定公开镜像。
+
+## 构建缺口（必须诚实说明）
+
+合并整理的是源码、配置和记录，不是把全部本地工作树变成可分发的干净构建：
+
+1. **Pong 硬件源码**：`.gitmodules` 已恢复 10 个公开来源并固定提交
+   （`zhouzhoublm/pong-ufs` 与 `andyli386` 的镜像）；`NativeRamBlock`（defconfig 关闭、
+   原生路径不调用）和 `PongBootCapture`（当前脚本未引用）没有可用镜像，未声明为子模块。
+   清单与限制见 [drivers/README.md](drivers/README.md)。
+2. **交叉工具链与 SDK**：原工作区使用 `/opt/unixnu-linux` 和 macOS 26 / Xcode 的 SDK；
+   普通 Linux clang 不能视为等价替换。
+3. **系统卷与镜像**：OS/SystemOS 从 Apple IPSW 解出，Data 卷由本地卷布局生成；不提交
+   IPSW、解密镜像、userdata 或启动镜像。
+4. **动态缺口**：FocalTech FTS 触摸驱动尚未实现；GPU/显示、Wi-Fi、音频、USB 的
+   iOS 27 状态没有达到桌面级证明。`porting.toml` 只记录当前可核实状态。
+
+## 真机与数据安全
+
+- 当前采集到的设备状态是 **recovery / adb root / slot `_b`**；`iosroot` 是独立的
+  约 3 GiB 空分区（`sda64`，4K LBA `60945403..61731834`），`userdata` 为
+  `sda36`（4K LBA `3013120..60945402`）。**不要假定已有 iOS 安装或直接写入。**
+- 上机默认只做 `fastboot boot` 临时 RAM 启动。禁止 `fastboot flash persist`、
+  `flash all` 和未核验的 userdata/iosroot/boot 写入。
+- 任何分区写入前须备份、核对几何、记录摘要，并由你明确决定；仓库中的实测值不是写入授权。
+- 不提交 IPSW、厂商固件、密钥、`.github-token`、`UNIXNU_UNIQUE_CHIP_ID`、原始日志或生成镜像。
+
+## 参考与许可
+
+硬件事实见 [docs/HARDWARE-FACTS.md](docs/HARDWARE-FACTS.md)；面板原始资料见
+`docs/PANEL-L2S-DCS.txt`；在用户仓库之外参考过 `lwhhz/UniXNU-mondrian`、
+`Chengdong-Yu` 的 SM8475 种子和工作区中的公开 UniXNU 框架。Apple 系统素材及其
+开源组件遵循各自许可；设备仓代码见 `LICENSE` 与 `THIRD_PARTY_NOTICES.md`。
