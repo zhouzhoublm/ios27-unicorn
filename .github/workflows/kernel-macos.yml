@@ -306,3 +306,5 @@ jobs:
             out-linux/ipsw/*
             build/unicorn/build-*.log
             build/unicorn/tree/build/xnu/fileset-reference/*.log
+            device/mac-build/storage-abi18/reference.o
+            device/mac-build/storage-abi18/bindings-layout.json
