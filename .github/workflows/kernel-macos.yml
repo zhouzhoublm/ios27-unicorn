@@ -140,6 +140,42 @@ jobs:
           test -f "$OUT/.config"
           grep -E '^(CONFIG_XNU_(ARMCPU|ARM_DT_PLATFORM|CRYPTO_BOOTSTRAP|NATIVE_UFS|OWNER_CACHE_MOUNT|OWNER_DATA_MOUNT|OWNER_DATA_UFS|PONG_POWER|PONG_APFS_DEBUG|PONG_RAMOOPS_CONSOLE|PONG_VOLATILE_PANIC_LOG)=|CONFIG_XNU_PONG_WIFI=)' "$OUT/.config" || true
 
+      - name: Install bounded build tools
+        run: |
+          set -euo pipefail
+          for t in cmake ninja unifdef; do
+            command -v "$t" >/dev/null || { echo "missing from runner image: $t"; exit 1; }
+          done
+          brew_formula() {
+            command -v "$2" >/dev/null 2>&1 && { echo "$2: already present"; return 0; }
+            for attempt in 1 2; do
+              if perl -e 'alarm 360; exec @ARGV' -- brew install --quiet "$1"; then return 0; fi
+              echo "brew install $1: attempt $attempt failed or timed out"
+            done
+            return 1
+          }
+          brew_formula dtc dtc || {
+            echo 'dtc: building from source'
+            rm -rf "$RUNNER_TEMP/dtc" && git clone --quiet --depth 1 https://github.com/dgibson/dtc "$RUNNER_TEMP/dtc"
+            make -C "$RUNNER_TEMP/dtc" -j4 dtc >/dev/null
+            sudo install -m 755 "$RUNNER_TEMP/dtc/dtc" /usr/local/bin/dtc
+          }
+          brew_formula lzfse lzfse || {
+            echo 'lzfse: building from source'
+            rm -rf "$RUNNER_TEMP/lzfse" && git clone --quiet --depth 1 https://github.com/lzfse/lzfse "$RUNNER_TEMP/lzfse"
+            cmake -S "$RUNNER_TEMP/lzfse" -B "$RUNNER_TEMP/lzfse/build" -DCMAKE_BUILD_TYPE=Release >/dev/null
+            cmake --build "$RUNNER_TEMP/lzfse/build" -j4 >/dev/null
+            sudo cmake --install "$RUNNER_TEMP/lzfse/build" >/dev/null
+          }
+          brew_formula mtools mformat || {
+            echo 'mtools: building from source'
+            rm -rf "$RUNNER_TEMP/mtools" && git clone --quiet --depth 1 https://github.com/tomotaos/mtools "$RUNNER_TEMP/mtools"
+            ( cd "$RUNNER_TEMP/mtools" && (autoreconf -i >/dev/null 2>&1 || true) && ./configure --prefix=/usr/local >/dev/null && make -j4 >/dev/null )
+            sudo make -C "$RUNNER_TEMP/mtools" install >/dev/null
+          }
+          for t in dtc lzfse; do command -v "$t" >/dev/null || { echo "missing after install: $t"; exit 1; }; done
+          command -v mformat >/dev/null || echo 'mformat missing (not required for native kernel compile)'
+
       - name: Stage legacy IOStorageFamily-323 headers for NativeUfs bindings
         working-directory: device
         run: |
@@ -177,42 +213,6 @@ jobs:
           DST=apple/ios27-24A446/components/kernelcache.release.iphone17.decompressed/kernelcache.release.iphone17.decompressed
           python3 scripts/decompress-ios27-kernelcache.py --im4p "$SRC" --output "$DST"
           ls -l "$SRC" "$DST"
-
-      - name: Install bounded build tools
-        run: |
-          set -euo pipefail
-          for t in cmake ninja unifdef; do
-            command -v "$t" >/dev/null || { echo "missing from runner image: $t"; exit 1; }
-          done
-          brew_formula() {
-            command -v "$2" >/dev/null 2>&1 && { echo "$2: already present"; return 0; }
-            for attempt in 1 2; do
-              if perl -e 'alarm 360; exec @ARGV' -- brew install --quiet "$1"; then return 0; fi
-              echo "brew install $1: attempt $attempt failed or timed out"
-            done
-            return 1
-          }
-          brew_formula dtc dtc || {
-            echo 'dtc: building from source'
-            rm -rf "$RUNNER_TEMP/dtc" && git clone --quiet --depth 1 https://github.com/dgibson/dtc "$RUNNER_TEMP/dtc"
-            make -C "$RUNNER_TEMP/dtc" -j4 dtc >/dev/null
-            sudo install -m 755 "$RUNNER_TEMP/dtc/dtc" /usr/local/bin/dtc
-          }
-          brew_formula lzfse lzfse || {
-            echo 'lzfse: building from source'
-            rm -rf "$RUNNER_TEMP/lzfse" && git clone --quiet --depth 1 https://github.com/lzfse/lzfse "$RUNNER_TEMP/lzfse"
-            cmake -S "$RUNNER_TEMP/lzfse" -B "$RUNNER_TEMP/lzfse/build" -DCMAKE_BUILD_TYPE=Release >/dev/null
-            cmake --build "$RUNNER_TEMP/lzfse/build" -j4 >/dev/null
-            sudo cmake --install "$RUNNER_TEMP/lzfse/build" >/dev/null
-          }
-          brew_formula mtools mformat || {
-            echo 'mtools: building from source'
-            rm -rf "$RUNNER_TEMP/mtools" && git clone --quiet --depth 1 https://github.com/tomotaos/mtools "$RUNNER_TEMP/mtools"
-            ( cd "$RUNNER_TEMP/mtools" && (autoreconf -i >/dev/null 2>&1 || true) && ./configure --prefix=/usr/local >/dev/null && make -j4 >/dev/null )
-            sudo make -C "$RUNNER_TEMP/mtools" install >/dev/null
-          }
-          for t in dtc lzfse; do command -v "$t" >/dev/null || { echo "missing after install: $t"; exit 1; }; done
-          command -v mformat >/dev/null || echo 'mformat missing (not required for native kernel compile)'
 
       - name: Assemble iOS 27 build tree
         working-directory: UniXNU

@@ -19,7 +19,7 @@
 | 真机启动 | ⚠ lc12 到 launchd 后 PID 1 退出 | namespace 7 / subcode 1；lc13 用于定位 `kern.hostname` EPERM，尚无结果 |
 | 触摸 FocalTech FTS | ⛔ 未实现 | DTS 节点 `disabled`；现有代码是 Goodix，不可当成本机触摸 |
 | GPU/显示用户态 | ⛔ 未在 iOS 27 到桌面 | A730 的 iPadOS 18 资料不能当作 iOS 27 验证结果 |
-| 从零编译/CI | ⚠ 已有流程，待结果 | `ios27-check` 已成功；`kernel-macos` runner 实跑已通过到 XNU 头文件、ArmDTPlatform/ArmCpu 与 IOStorageFamily-323 准备，最新失败点是 NativeUfs 需要的 iPhone17,1 24A446 kernelcache 未预热；已加入从 board URL 取 KernelCache 的步骤并把显式 ipados18 构建链改名为 ios27，待重跑 |
+| 从零编译/CI | ⚠ 已有流程，待结果 | `ios27-check` 已成功；`kernel-macos` 已实际跑过 bootstrap/tree/DTB、XNU 补丁与工具头准备，并成功从 Apple CDN 提取 iPhone17,1 24A446 KernelCache；最新失败只是 `lzfse` 安装顺序晚于解压步骤，已重排 workflow，待重跑 |
 
 最新交接与下一步见 [开发交接](docs/progress.md)。从 iPadOS 18 切到 iOS 27 的完整
 过程记录保留在 [历史进度](docs/progress-iphone-ios27.md)（截至 2026-12-22）；更晚的

@@ -116,11 +116,16 @@
   自定义工具链可由 `UniXNU/scripts/linux/setup-toolchain.py /opt/unixnu-linux`
   构建（需可运行 LLVM/cctools 等），但本机总内存 8 GiB、WSL 仅约 4 GiB，构建
   工具链有内存/时间风险，本次尚未启动全量 LLVM 构建；用户可随时决定是否继续。
-  上一次 `kernel-macos` 的完整编译仍未通过。下一次需重新触发
-  `runner=macos-26`、`prelink=false`，核对
+  上一次 `kernel-macos` 的完整编译仍未通过。最新 run **52552214883**（主分支
+  `eb37cf0b`、`macos-26`、`prelink=false`）步骤 1–11 成功，步骤 12 实际从 Apple
+  CDN 只提取了 `kernelcache.release.iphone17`（23,406,343 字节）并成功保存；随后因
+  `lzfse` 尚未安装而停止（`lzfse is not on PATH`）。CI 步骤已重排为：
+  **先安装构建工具（含 lzfse），再准备 IOStorageFamily-323 与 kernelcache，最后
+  组装 tree/DTB/编译内核**。这是 workflow 顺序问题，不是 Apple 下载内容不对。
+- 下一次需重新触发 `runner=macos-26`、`prelink=false`，核对
   `PONG_BUILD_RESULT.json`、`build-*.log` 和 `mach.development.pong`；原生内核绿后再
   验证 `prelink=true`。不能用离线检查代替构建证据，也不能把 runner 排队/取消写成
-  编译成功或失败。
+  编译成功或失败。本地构建（WSL）按用户要求暂停，待 CI 云端跑通后再继续。
 
 | 版本 | 已观察到的结果 | 结论边界 |
 |---|---|---|
