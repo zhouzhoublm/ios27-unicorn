@@ -19,6 +19,7 @@ name: kernel-macos
         options:
           - macos-26
           - macos-15
+          - macos-14
       volume_layout_file:
         description: Repository path of the iOS 27 volume-layout JSON
         required: true
