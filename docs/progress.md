@@ -24,12 +24,17 @@
   `NativeRamBlock`（基线 defconfig 关闭且原生路径不调用其构建）和 `PongBootCapture`
   （当前脚本未引用）没有可用公开镜像，未声明为子模块。详见 `drivers/README.md`。
 - 离线核对：`python3 scripts/check.py`、`python3 -m compileall -q scripts kits` 通过；
-  两个 workflow 通过 YAML 解析（PyYAML）与 Git Bash `bash -n`。**这些是本地静态检查，
-  不等于 GitHub runner 已构建成功。** 合并时本机没有 macOS/Xcode、交叉工具链或已准备好的
-  WSL 源码树，因此没有重新编译内核，也没有触发或声称 kernel-macos CI 绿。
-- 下一步：先推送并触发 `kernel-macos` 默认输入（`prelink=false`），确认 bootstrap、
-  `unixnu tree` 和 kit 编译；成功后再单独验证 `prelink=true`。如果 runner 失败，
-  以工件/日志中的 `PONG_BUILD_RESULT.json`、`build-*.log` 为准，不要把离线检查改写成构建成功。
+  两个 workflow 通过 YAML 解析（PyYAML）与 Git Bash `bash -n`；用固定的 UniXNU
+  `0fc0fc1f` 解析器对合并 profile + `unicorn_ios27_defconfig` 跑通了 `unixnu defconfig`。
+  **这些不等于 GitHub runner 上的内核编译成功。**
+- 已推送 `main` 提交 `660b9fcfdbf6b8e5549f75d0e39d60de0c4a5bf8`。GitHub Actions 的实际状态：
+  `ios27-check` run **52524720946** 已成功；`kernel-macos` run **52524802132**
+  （2026-12-29 12:53 UTC 手动调度，`prelink=false`）在最后核对时仍在 `macos-26`
+  runner 队列中（`status=queued`，没有步骤日志，也没有编译结果）。不要把“已触发/排队中”
+  写成 CI 编译通过。
+- 下一步：等 `kernel-macos` run **52524802132** 真正在 runner 上执行，核对
+  `PONG_BUILD_RESULT.json`、`build-*.log` 和上传的 `mach.development.pong`；原生内核绿后
+  再单独验证 `prelink=true`。如果失败，按日志修 workflow，不要用离线检查代替构建证据。
 
 | 版本 | 已观察到的结果 | 结论边界 |
 |---|---|---|
