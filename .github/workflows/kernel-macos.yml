@@ -359,6 +359,8 @@ jobs:
             out-linux/ipsw/*
             build/unicorn/build-*.log
             build/unicorn/tree/build/xnu/fileset-reference/**/*.log
+            build/unicorn/tree/build/xnu/fileset-reference/mach.release.pong.unstripped.noctf
+            build/unicorn/tree/build/xnu/fileset-reference/mach.release.pong.unstripped.json
             device/mac-build/storage-abi/reference.o
             device/mac-build/storage-abi/bindings-layout.json
 
