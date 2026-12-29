@@ -81,15 +81,18 @@ jobs:
         with:
           repository: UniXNU/XnuPrelink
           ref: 0ac4483f0ae82dda136c6fb831e43ddeb7924c30
-          path: UniXNU/kits/XnuPrelink
+          # Keep the pinned tool outside the framework's XnuPrelink submodule:
+          # `unixnu payload` updates framework submodules before packaging and
+          # would either reject our local guard patch or discard it.
+          path: XnuPrelink
 
       - name: Apply reference fileset matcher section guard
         run: |
           set -euo pipefail
           PATCH="$GITHUB_WORKSPACE/device/patches/xnu-prelink/reference-sections.patch"
           test -s "$PATCH"
-          git -C UniXNU/kits/XnuPrelink apply --check "$PATCH"
-          git -C UniXNU/kits/XnuPrelink apply "$PATCH"
+          git -C XnuPrelink apply --check "$PATCH"
+          git -C XnuPrelink apply "$PATCH"
 
       - name: Set up Python 3.12
         uses: actions/setup-python@v5
@@ -281,16 +284,21 @@ jobs:
 
       - name: Prelink with XnuPrelink (optional)
         if: ${{ inputs.prelink || inputs.payload }}
-        working-directory: UniXNU
+        working-directory: device
         timeout-minutes: 120
         env:
-          UNIXNU_DEVICE: ${{ github.workspace }}/device
+          UNIXNU_OUT: ${{ github.workspace }}/out-linux
         run: |
           set -euo pipefail
           OUT="$UNIXNU_OUT/unicorn/$OS_PROFILE/unicorn_ios27"
           CACHE="$WORK/device/apple/ios27-24A446/components/kernelcache.release.iphone17.decompressed/kernelcache.release.iphone17.decompressed"
           test -s "$CACHE"
-          python3 ./unixnu prelink -D ../device --kernelcache "$CACHE"
+          python3 scripts/run-ios27-prelink.py \
+            --tree "$OUT/tree" \
+            --kernelcache "$CACHE" \
+            --output-dir "$OUT/kernel" \
+            --log "$OUT/logs/prelink.log" \
+            --tool "$WORK/XnuPrelink/emit_prelink.py"
           test -s "$OUT/kernel/kernel.macho"
           test -s "$OUT/kernel/kernel.json"
           ls -l "$OUT/kernel"
