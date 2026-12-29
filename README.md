@@ -19,7 +19,7 @@
 | 真机启动 | ⚠ lc12 到 launchd 后 PID 1 退出 | namespace 7 / subcode 1；lc13 用于定位 `kern.hostname` EPERM，尚无结果 |
 | 触摸 FocalTech FTS | ⛔ 未实现 | DTS 节点 `disabled`；现有代码是 Goodix，不可当成本机触摸 |
 | GPU/显示用户态 | ⛔ 未在 iOS 27 到桌面 | A730 的 iPadOS 18 资料不能当作 iOS 27 验证结果 |
-| 从零编译/CI | ⚠ 已有流程，待结果 | `ios27-check` 已成功；`kernel-macos` 已实际跑过 bootstrap/tree/DTB、XNU 补丁与工具头准备，并成功从 Apple CDN 提取 iPhone17,1 24A446 KernelCache；最新失败只是 `lzfse` 安装顺序晚于解压步骤，已重排 workflow，待重跑 |
+| 从零编译/CI | ⚠ 已有流程，待结果 | `ios27-check` 已成功；`kernel-macos` 已跑过 bootstrap/tree/DTB、XNU 补丁、头文件与 24A446 KernelCache 准备；最新失败是 24A446 kernelcache 符号表为空、旧 storage 绑定解析失败，已改为按 chained-fixup vtable 推导并在本机用真实 `reference.o` 验证，待 CI 重跑 |
 
 最新交接与下一步见 [开发交接](docs/progress.md)。从 iPadOS 18 切到 iOS 27 的完整
 过程记录保留在 [历史进度](docs/progress-iphone-ios27.md)（截至 2026-12-22）；更晚的
@@ -83,8 +83,10 @@ tree/DTB、XNU 补丁应用、DriverKit/TrustCache 头文件恢复、ArmDTPlatfo
 编译与 IOStorageFamily-323 头文件准备。已修复旧补丁目录引用、匿名 API 限流
 （现在只向构建步骤传 `github.token`）、323 头文件准备，以及 NativeUfs 绑定所需的
 iPhone17,1 **24A446** kernelcache 预热（workflow 从 board URL 只取 KernelCache 成员
-并解压到 `apple/ios27-24A446/`）。这些是互补的头文件/内核缓存版本，不是第二条 OS
-基线。**尚无 runner 上的完整内核编译结果**；workflow 支持手动选择 `runner`
+并解压到 `apple/ios27-24A446/`）。24A446 kernelcache 的符号表为空，Storage 绑定现由
+chained-fixup 解码的 IOStorageFamily vtable 推导（用真实 `reference.o` 的纯虚槽指纹
+验证唯一候选）。这些是互补的头文件/内核缓存版本，不是第二条 OS 基线。
+**尚无 runner 上的完整内核编译结果**；workflow 支持手动选择 `runner`
 （默认 `macos-26`）和 `prelink`（默认 false）。不要把“已触发”写成“构建通过”。
 `.github/workflows/ios27-check.yml` 是可在 Ubuntu 24.04 上运行的离线配置/DTB 检查。
 

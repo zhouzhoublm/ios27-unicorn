@@ -120,8 +120,28 @@
   `eb37cf0b`、`macos-26`、`prelink=false`）步骤 1–11 成功，步骤 12 实际从 Apple
   CDN 只提取了 `kernelcache.release.iphone17`（23,406,343 字节）并成功保存；随后因
   `lzfse` 尚未安装而停止（`lzfse is not on PATH`）。CI 步骤已重排为：
-  **先安装构建工具（含 lzfse），再准备 IOStorageFamily-323 与 kernelcache，最后
+   **先安装构建工具（含 lzfse），再准备 IOStorageFamily-323 与 kernelcache，最后
   组装 tree/DTB/编译内核**。这是 workflow 顺序问题，不是 Apple 下载内容不对。
+- 重排后的 run **52553128184**（`86f57cea`、`macos-26`）步骤 1–15 全绿，包括
+  lzfse/kernelcache 解压；第 16 步到 `prepare-ios27-storage.py` 时又失败：
+  `ValueError: Expected one symbol table`。我已下载本地 24A446 kernelcache 检查：
+  `kernelcache.release.iphone17.decompressed` 是 77,987,840 字节的 arm64e fileset
+  内核，含 305 个 fileset 条目；`com.apple.kernel` 与 `IOStorageFamily` 的
+  `LC_SYMTAB` 都存在但 `nsyms=0`，即符号被剥离。旧 iPadOS 18 解析器要求
+  `LC_SYMTAB` 有符号，不适用于 24A446。
+- 修复方向已实现并在本机用真实的 `reference.o`（由 `macos-15` 的 run
+  **52561334909** 失败后上传的工件提供）与本地解压的 24A446 kernelcache 验证：
+  `prepare-ios27-storage.py` 改为用 chained-fixup 解码 `IOStorageFamily` 的
+  `__DATA_CONST`；用 `IOBlockStorageDevice` 参考对象的 14 个纯虚槽作指纹在
+  190 槽候选中唯一匹配（stock vtable `0xfffffff008314d88`，pure-virtual stub
+  `0xfffffff00b41c76c`，meta-getter 指令解码得 `gMetaClass=0xfffffff00b978bb0`）。
+  `kits/NativePrelink/kc_image.py` 从 UniXNU XnuPrelink 的
+  `BSD-2-Clause-Patent` 代码引入；不再要求符号表。arm64e meta-getter 前导
+  `hint` 也一并处理。
+- 新版 `prepare-ios27-storage.py` 已在本机 WSL 用真实的 `reference.o` 与 24A446
+  kernelcache 实际运行通过：输出 `Derived 178 original storage imports from 24A446
+  (190 slots)`，并写出 `mac-build/storage-abi/bindings-layout.json`（`build=24A446`）。
+  这只证明绑定推导器工作；`NativeUfs` 编译/链接与整个内核 CI 仍需重跑确认。
 - 下一次需重新触发 `runner=macos-26`、`prelink=false`，核对
   `PONG_BUILD_RESULT.json`、`build-*.log` 和 `mach.development.pong`；原生内核绿后再
   验证 `prelink=true`。不能用离线检查代替构建证据，也不能把 runner 排队/取消写成
