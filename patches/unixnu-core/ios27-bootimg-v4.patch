@@ -1,0 +1,39 @@
+From: lwhhz/UniXNU-mondrian
+Subject: bootimg: verify Android boot header v3/v4 layout and packed v4 image
+
+Android boot v3/v4 replaces the v0 load-address and pagesize fields with
+kernel_size, ramdisk_size, os_version, header_size and reserved words.
+The UniXNU build tree at the iOS 27 device pin still parsed the v0 layout
+after writing a valid v4 image. This port keeps the reference v4 verifier so
+`unixnu bootimg` can round-trip the image unicorn's ABL requires.
+
+diff --git a/scripts/unixnu/bootimg.py b/scripts/unixnu/bootimg.py
+index 259fb29..c60e9c2 100644
+--- a/scripts/unixnu/bootimg.py
++++ b/scripts/unixnu/bootimg.py
+@@ -119,11 +119,20 @@ def build(ctx, uefi, fd, dtb, ramdisk=None, output=None):
+ def verify(path, combined, tree, ramdisk_path, image):
+     """Unpack the image and compare every part with its input."""
+     data = Path(path).read_bytes()
+-    kernel_size, kernel_address, ramdisk_size, _, second_size, _, tags, page, version, _ = struct.unpack_from('<10I', data, 8)
+-    if data[:8] != b'ANDROID!' or second_size or version != image['header_version'] or page != image['pagesize']:
+-        raise Error('boot image header does not match the requested parameters')
+-    if kernel_address != image['base'] + image['kernel_offset'] or tags != image['base'] + image['tags_offset']:
+-        raise Error('boot image load addresses do not match the requested offsets')
++    if image['header_version'] >= 3:
++        # v3/v4 layout: no second/pagesize/addr fields; payload aligned to image['pagesize']
++        kernel_size, ramdisk_size = struct.unpack_from('<II', data, 8)
++        version = struct.unpack_from('<I', data, 40)[0]
++        page = image['pagesize']
++        kernel_address = tags = 0
++        if data[:8] != b'ANDROID!' or version != image['header_version']:
++            raise Error('boot image header does not match the requested parameters')
++    else:
++        kernel_size, kernel_address, ramdisk_size, _, second_size, _, tags, page, version, _ = struct.unpack_from('<10I', data, 8)
++        if data[:8] != b'ANDROID!' or second_size or version != image['header_version'] or page != image['pagesize']:
++            raise Error('boot image header does not match the requested parameters')
++        if kernel_address != image['base'] + image['kernel_offset'] or tags != image['base'] + image['tags_offset']:
++            raise Error('boot image load addresses do not match the requested offsets')
+     kernel = data[page:page + kernel_size]
+     unpacker = zlib.decompressobj(16 + zlib.MAX_WBITS)
+     if unpacker.decompress(kernel) != combined or not unpacker.eof or unpacker.unused_data != tree:

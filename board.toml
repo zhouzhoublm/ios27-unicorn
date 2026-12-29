@@ -95,21 +95,23 @@ extra_args = ["--fileset-reference", "build/xnu/fileset-reference/mach.release.b
 config = "unicorn"
 dsc = "Platforms/Xiaomi/unicornPkg/unicorn.dsc"
 fd = "Build/unicornPkg/{target}_CLANGPDB/FV/SILICIUM_UEFI.fd"
-preflight = ["scripts/build-hardware-dtb.py"]
+# The overlay is staged over a pinned lwhhz/uefi-mondrian checkout by
+# scripts/build-unicorn-firmware.sh; it is not the older uefi-unicorn tree.
+# The five patches below are the reference's effective set for the pinned
+# Mu_Basecore. The AsmMacroLib fix is already upstream there.
 patches = [
-  "Resources/MuPatches/AsmMacroLib.patch",
   "Resources/MuPatches/Auth-Service.patch",
   "Resources/MuPatches/Boot-Manager.patch",
+  "Resources/MuPatches/K60-Exception-Image.patch",
   "Resources/MuPatches/Timer.patch",
   "Resources/MuPatches/Usb-Bus.patch",
-  "Resources/MuPatches/Exception-TailDump.patch",
 ]
 packages = [
   "{uefi}",
   "{uefi}/Platforms/Xiaomi",
   "{tree}/package",
-  "{uefi}/Platforms/Xiaomi/DarwinBootPkg",
   "{edk2}",
+  "{uefi}/Platforms/Xiaomi/DarwinBootPkg",
   "{uefi}/Common/Mu",
   "{uefi}/Common/Mu_OEM_Sample",
   "{uefi}/Silicon/Qualcomm",
@@ -117,15 +119,15 @@ packages = [
   "{uefi}/Silicium-ACPI",
   "{uefi}/Silicium-ACPI/Platforms/Xiaomi",
   "{uefi}/Silicium-ACPI/Silicon/Qualcomm",
+  "{uefi}/Binaries/pong",
 ]
 
 [firmware.defines]
 DEVICE_MODEL = "0"
 ENABLE_SECUREBOOT = "0"
-MEMORY_PROTECTION = "TRUE"
-SHIP_MODE = "FALSE"
-BUILDID_STRING = "UniXNU-Unicorn"
-PONG_INITRD_DISK_ENABLED = "1"
+  MEMORY_PROTECTION = "TRUE"
+  SHIP_MODE = "FALSE"
+  BUILDID_STRING = "UniXNU-Unicorn"
 
 [payload]
 title = "Unicorn iPhone iOS 27.0.1"
