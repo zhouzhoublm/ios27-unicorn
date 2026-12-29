@@ -192,6 +192,10 @@ jobs:
         working-directory: device
         env:
           UNIXNU_DEVICE: ${{ github.workspace }}/device
+          # prepare-xnu-source.py restores omitted DriverKit/TrustCache headers
+          # through api.github.com; the script only sends this token to GitHub.
+          GITHUB_TOKEN: ${{ github.token }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           OUT="$UNIXNU_OUT/unicorn/$OS_PROFILE/unicorn_ios27"

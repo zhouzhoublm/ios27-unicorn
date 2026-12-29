@@ -38,12 +38,22 @@
   `scripts/build-ipados18-pong-macos.py` 与 kit 内同名配方改为链接
   `patches/xnu-ipados27`，并把报告身份改为 `Pong-iOS-27.0.1-24A446-Darwin25`
   （与 `scripts/wsl-kernel.py` 的验收一致）。`ios27-check` run **52527697980** 成功。
-- 修复后的第二次 `kernel-macos` run **52527786865**（2026-12-29 13:11 UTC，
-  `prelink=false`）在最后核对时仍为 `queued`（等待 `macos-26` runner），还没有新的
-  步骤日志或编译结果；不能把“已触发/排队中”写成 CI 编译通过。
-- 下一步：等 run **52527786865** 在 runner 上执行，核对 `PONG_BUILD_RESULT.json`、
-  `build-*.log` 和上传的 `mach.development.pong`；原生内核绿后再单独验证
-  `prelink=true`。如果失败，按日志修 workflow，不要用离线检查代替构建证据。
+- 修复后的第二次 run **52527786865** 等 `macos-26` runner 满 15 分钟仍未分配到机器，
+  被 GitHub 标记为 `cancelled`/失败且没有执行步骤；这不是源码编译失败。随后重新调度
+  run **52530573438**，它在约 10 分钟后拿到 runner（`macos-26`，Xcode 26.6），
+  步骤 1–13（包括子模块、bootstrap、`unixnu tree`、DTB）全部成功。
+- run **52530573438** 的步骤 14 已把
+  `patches/xnu-ipados27/0001-pong-darwin25-12377.patch` 应用到 XNU（仅 3 条空白警告），
+  随后在 `scripts/prepare-xnu-source.py` 恢复省略的 DriverKit/TrustCache 头文件时被
+  GitHub API 匿名限流（`HTTP Error 403: rate limit exceeded`）。修复：在 kernel-macos
+  的构建步骤显式传入 `GITHUB_TOKEN`/`GH_TOKEN: ${{ github.token }}`（脚本只发送给
+  GitHub 主机；仓库中没有新增或提交任何 token）。`python3 scripts/check.py` 和
+  `git apply --check`（对固定 XNU 源码）均通过；这是对下一次 runner 运行的修复，尚待实跑。
+- 当前主分支：`f23925b40cba985c868bfc30e176c2384a3a06fd`（文档与配方修复），workflow
+  的 token 修复将作为下一次提交推送并重新触发。下一次运行仍用 `prelink=false`，
+  应先核对 `PONG_BUILD_RESULT.json`、`build-*.log` 和上传的
+  `mach.development.pong`；原生内核绿后再单独验证 `prelink=true`。不能用离线检查
+  代替构建证据，也不能把 runner 排队/取消写成编译失败或成功。
 
 | 版本 | 已观察到的结果 | 结论边界 |
 |---|---|---|
