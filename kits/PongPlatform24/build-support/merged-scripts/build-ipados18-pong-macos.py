@@ -41,7 +41,7 @@ def main():
     for name in ('build-firehose.sh','prepare-xnu-source.py'):
         shutil.copyfile(DEVICE/'scripts'/name,tree/'scripts'/name)
     shutil.copyfile(DEVICE/'scripts/build-xnu-ipados18.sh',tree/'scripts/build-xnu-ipados18.sh')
-    link(DEVICE/'patches/xnu-ipados18',tree/'patches/xnu')
+    link(DEVICE/'patches/xnu-ipados27',tree/'patches/xnu')
     (tree/'build').mkdir(exist_ok=True);(tree/'.cache').mkdir(exist_ok=True)
     env={k:v for k,v in os.environ.items() if not k.startswith(('XNU_','UNIXNU_'))}
     env.update(DEVELOPER_DIR=str(a.developer_dir),JOBS=str(a.jobs),PONG_NATIVE_DRIVER_SOURCE=str(DEVICE),
@@ -96,7 +96,7 @@ def main():
     env['XNU_OWNER_DATA_VOLUME_UUID']=layout['data']['uuid']
     env['XNU_OWNER_CACHE_VOLUME_UUID']=layout['systemos']['uuid']
     settings={k:v for k,v in env.items() if k.startswith(('XNU_','UNIXNU_'))}
-    report=dict(profile='Pong-iPadOS18-22H374-Darwin24',tree=str(tree),settings=settings,
+    report=dict(profile='Pong-iOS-27.0.1-24A446-Darwin25',tree=str(tree),settings=settings,
         debug_symbols_generated=a.debug_symbols,reference_commits={r['name']:r['commit'] for r in refs},image_verification='skipped by request',build_complete=False)
     if a.hardware_dtb:
         report['hardware_dtb']=str(a.hardware_dtb.resolve())
@@ -105,7 +105,7 @@ def main():
     result=tree.parent/'PONG_BUILD_RESULT.json';result.write_text(json.dumps(report,indent=2)+'\n')
     if a.prepare_only:print(tree);return
     stamp=datetime.datetime.now(datetime.timezone.utc).strftime('%Y%m%dT%H%M%SZ');log=tree.parent/f'build-{stamp}.log'
-    print('Building Darwin 24; log:',log,flush=True)
+    print('Building Pong iOS 27 / Darwin 25; log:',log,flush=True)
     with log.open('w') as f:r=subprocess.run(['bash','scripts/build-xnu-ipados18.sh'],cwd=tree,env=env,stdout=f,stderr=subprocess.STDOUT)
     report.update(returncode=r.returncode,log=str(log));result.write_text(json.dumps(report,indent=2)+'\n')
     if r.returncode:raise SystemExit(f'Build failed; log retained: {log}')
