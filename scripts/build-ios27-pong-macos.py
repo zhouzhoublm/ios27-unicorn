@@ -37,6 +37,8 @@ def main():
     for name in ('build-firehose.sh','prepare-xnu-source.py'):
         shutil.copyfile(DEVICE/'scripts'/name,tree/'scripts'/name)
     shutil.copyfile(DEVICE/'scripts/build-xnu-ios27.sh',tree/'scripts/build-xnu-ios27.sh')
+    if os.uname().sysname=='Linux':
+        shutil.copytree(DEVICE/'scripts/linux',tree/'scripts/linux',dirs_exist_ok=True)
     link(DEVICE/'patches/xnu-ipados27',tree/'patches/xnu')
     (tree/'build').mkdir(exist_ok=True);(tree/'.cache').mkdir(exist_ok=True)
     env={k:v for k,v in os.environ.items() if not k.startswith(('XNU_','UNIXNU_'))}
