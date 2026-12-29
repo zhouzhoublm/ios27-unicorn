@@ -118,8 +118,23 @@
   `build-xnu-ios27.sh` 增加 Linux 主机参数（`prepare-xnu.py source/libs`、host
   compiler/mig、内存/CPU 变量、可移植目录复制）；`wsl-kernel.py` 改用实际构建树的
   fakeroot，并去掉不存在的 `pgo_stub.o` 门槛。D 盘 WSL 已配置 5 GiB 内存和 D 盘
-  8 GiB swap，并已启动 `/opt/unixnu-linux` 工具链的 `setup-toolchain.py` 构建
-  （LLVM/clang 编译进行中，未完成）；这是本地内核构建的剩余关键步骤。
+  8 GiB swap；`setup-toolchain.py` 已把自定义 clang、cctools、mig、iig、host
+  compiler 和 lzfse 安装到 `/opt/unixnu-linux`。随后在 WSL 中执行
+  `python3 scripts/wsl-kernel.py --build --jobs 4`（使用当前 iOS27 volume-layout
+  的三个 UUID 作为显式输入）成功完成本地 arm64e 开发内核构建：
+  `mach.development.pong` = 19,164,344 字节，SHA-256
+  `57d0eba707cafa29505befa3907fc641deb199bfd26e5ee8cdcc8fab7905cebd`，
+  `PONG_BUILD_RESULT.json` 为 `build_complete=true`、`returncode=0`、profile
+  `Pong-iOS-27.0.1-24A446-Darwin25`。构建时还做了仅限本地 WSL 环境的准备：
+  preseed `compiler-rt/lib/profile` + Libc 头、链接已提取的 iPhone17,1 24A446
+  kernelcache、精确拉取 IOStorageFamily-323（`1b96f8f0`）；这些缓存/补丁不替代
+  仓库里的 GitHub pin。Linux 上游 clang 不接受 Apple 的 `__ptrauth` 第四参数
+  `"authenticates-null-values"`，本地构建按 `prepare-xnu.py` 的 Linux-only 重写去掉该
+  注解（macOS/Xcode/CI 构建不走此改写）。
+- 本地构建产物与云端 **52580366107** 的 Xcode 产物字节数/SHA 不同（本地 19,164,344
+  字节 / `57d0eba7…`；云端 20,523,552 字节 / `f77f8687…`），属于 Linux 自定义 clang
+  与 Xcode 26.6 工具链差异；两者都只证明**原生开发内核可编译**，都没有经过 prelink、
+  payload、userdata 打包或真机启动验证。
   上一次 `kernel-macos` 的完整编译仍未通过。最新 run **52552214883**（主分支
   `eb37cf0b`、`macos-26`、`prelink=false`）步骤 1–11 成功，步骤 12 实际从 Apple
   CDN 只提取了 `kernelcache.release.iphone17`（23,406,343 字节）并成功保存；随后因

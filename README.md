@@ -20,6 +20,7 @@
 | 触摸 FocalTech FTS | ⛔ 未实现 | DTS 节点 `disabled`；现有代码是 Goodix，不可当成本机触摸 |
 | GPU/显示用户态 | ⛔ 未在 iOS 27 到桌面 | A730 的 iPadOS 18 资料不能当作 iOS 27 验证结果 |
 | 从零编译/CI | ✅ 原生内核 CI 通过 | run `52580366107`（`0d2511`、`macos-26`、`prelink=false`）步骤 16 编译成功；工件 `mach.development.pong` 20,523,552 字节，SHA-256 `f77f86871a82459f5515e287275cfadb85de9d891964ec3ef98d3276ec00bf5f`，`build_complete=true`、`returncode=0`；prelink/payload/userdata/真机仍不在这次 CI 范围内 |
+| 本地 WSL 内核 | ✅ 2026-12-30 构建成功 | `wsl-kernel.py --build --jobs 4`，Linux 自定义工具链；`mach.development.pong` 19,164,344 字节，SHA-256 `57d0eba707cafa29505befa3907fc641deb199bfd26e5ee8cdcc8fab7905cebd`，`build_complete=true`、`returncode=0`；与云端 Xcode 产物不同，未上机 |
 
 最新交接与下一步见 [开发交接](docs/progress.md)。从 iPadOS 18 切到 iOS 27 的完整
 过程记录保留在 [历史进度](docs/progress-iphone-ios27.md)（截至 2026-12-22）；更晚的
@@ -70,6 +71,10 @@ python3 scripts/wsl-kernel.py --build --jobs 4
 详见 [WSL 内核构建](docs/wsl.md)。它依赖已有的设备工程、适配后的 XNU、交叉工具链、
 SDK 和已解析 `.config`；**仅克隆本仓库不能从零编译完整内核**。
 `manifests/lc13.json` 记录的本地变更没有以完整源码形式发布，不能从指纹反推出补丁。
+本机已按 [progress.md](docs/progress.md) 的 WSL 记录从固定工具链源码构建
+`/opt/unixnu-linux`，并成功执行 `python3 scripts/wsl-kernel.py --build --jobs 4`；
+本地 Linux clang 产物与云端 macOS/Xcode 产物**不是同一个二进制**（摘要见
+[progress.md](docs/progress.md)）。
 
 ### GitHub Actions（macOS）
 
