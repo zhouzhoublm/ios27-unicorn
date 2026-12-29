@@ -140,6 +140,22 @@ jobs:
           test -f "$OUT/.config"
           grep -E '^(CONFIG_XNU_(ARMCPU|ARM_DT_PLATFORM|CRYPTO_BOOTSTRAP|NATIVE_UFS|OWNER_CACHE_MOUNT|OWNER_DATA_MOUNT|OWNER_DATA_UFS|PONG_POWER|PONG_APFS_DEBUG|PONG_RAMOOPS_CONSOLE|PONG_VOLATILE_PANIC_LOG)=|CONFIG_XNU_PONG_WIFI=)' "$OUT/.config" || true
 
+      - name: Stage legacy IOStorageFamily-323 headers for NativeUfs bindings
+        working-directory: device
+        run: |
+          set -euo pipefail
+          # The iOS 27 feeds pin IOStorageFamily-337.100.1 for XNU, but the
+          # inherited NativeUfs binding recipe compiles against the 323 headers
+          # (the same two-pin arrangement as the original macOS workflow).
+          mkdir -p refer/ipados18
+          rm -rf refer/ipados18/IOStorageFamily-323
+          git clone --quiet --depth 1 --branch IOStorageFamily-323 \
+            https://github.com/apple-oss-distributions/IOStorageFamily.git \
+            refer/ipados18/IOStorageFamily-323
+          actual="$(git -C refer/ipados18/IOStorageFamily-323 rev-parse HEAD)"
+          test "$actual" = "1b96f8f04b9dff4dc0277ac43625bf694e62c5aa"
+          echo "IOStorageFamily-323 headers staged at $actual"
+
       - name: Install bounded build tools
         run: |
           set -euo pipefail
