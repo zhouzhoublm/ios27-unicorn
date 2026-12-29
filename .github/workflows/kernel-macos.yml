@@ -91,13 +91,15 @@ jobs:
           # would either reject our local guard patch or discard it.
           path: XnuPrelink
 
-      - name: Apply reference fileset matcher section guard
+      - name: Apply pinned XnuPrelink compatibility patches
         run: |
           set -euo pipefail
-          PATCH="$GITHUB_WORKSPACE/device/patches/xnu-prelink/reference-sections.patch"
-          test -s "$PATCH"
-          git -C XnuPrelink apply --check "$PATCH"
-          git -C XnuPrelink apply "$PATCH"
+          for name in reference-sections.patch ios27-optional-corecrypto-hmac.patch; do
+            PATCH="$GITHUB_WORKSPACE/device/patches/xnu-prelink/$name"
+            test -s "$PATCH"
+            git -C XnuPrelink apply --check "$PATCH"
+            git -C XnuPrelink apply "$PATCH"
+          done
 
       - name: Set up Python 3.12
         uses: actions/setup-python@v5
