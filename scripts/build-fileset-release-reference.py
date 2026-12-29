@@ -82,9 +82,23 @@ def main():
     sdk = root / '.cache/fakeroot'
     target = os.environ.get('UNIXNU_XNU_TARGET', 'ios')
     deployment = target_define(target)
-    archives = [root/'build/corecrypto-2023/libcorecrypto_kernel_noasm-namespaced.a']
-    forced = [root/f'build/{folder}/{name}' for folder,name in (
+    # The current unicorn defconfig builds with
+    # CONFIG_XNU_SOURCE_CORECRYPTO14=n and CONFIG_XNU_SOURCE_PTHREAD=n. Those
+    # archives are therefore not produced by the Pong kernel step; only add
+    # them when present. The RELEASE comparison must use the same feature
+    # state as the native kernel, otherwise its symbol layout would describe a
+    # different kernel.
+    corecrypto = root/'build/corecrypto-2023/libcorecrypto_kernel_noasm-namespaced.a'
+    archives = [corecrypto] if corecrypto.is_file() else []
+    if not archives:
+        print('fileset reference: no source-corecrypto14 archive; '
+              'building the reference with the native defconfig feature set')
+    forced_candidates = [root/f'build/{folder}/{name}' for folder,name in (
         ('libpthread-kernel','libpthread_kernel.a'),('armdt-platform','libArmDTPlatform.a'),('armcpu','libArmCpu.a'))]
+    forced = [path for path in forced_candidates if path.is_file()]
+    for path in forced_candidates:
+        if not path.is_file():
+            print(f'fileset reference: optional archive absent: {path.relative_to(root)}')
     inputs = {
         'mode': mode,
         'target': target,
@@ -124,7 +138,7 @@ def main():
         (output/'source-sha256.json').write_text(json.dumps(manifest,indent=2)+'\n')
     env = dict(os.environ, KERNEL_SDKROOT=str(sdk),
                XNU_AVAILABILITY_PL=str(sdk/'usr/local/libexec/availability.pl'))
-    flags = '-Wno-reserved-identifier -Wno-pre-c11-compat -Wno-missing-designated-field-initializers -Wno-suggest-override -Wno-unnecessary-virtual-specifier -Wno-suggest-destructor-override -Wno-ms-bitfield-padding -DXNU_NATIVE_PAN=1 -DXNU_SOURCE_CORECRYPTO14=1 -DXNU_BOOT_PROGRESS=0'
+    flags = '-Wno-reserved-identifier -Wno-pre-c11-compat -Wno-missing-designated-field-initializers -Wno-suggest-override -Wno-unnecessary-virtual-specifier -Wno-suggest-destructor-override -Wno-ms-bitfield-padding -DXNU_NATIVE_PAN=1 -DXNU_SOURCE_CORECRYPTO14=0 -DXNU_SOURCE_PTHREAD=0 -DXNU_BOOT_PROGRESS=0'
     args = ['make','-C',str(source),'build','SDKROOT=iphoneos',
         'ARCH_CONFIGS=ARM64','MACHINE_CONFIGS=BCM2837','KERNEL_CONFIGS=RELEASE',
         'ARCH_STRING_FOR_CURRENT_MACHINE_CONFIG=arm64e','LARGE_MEMORY_DEFINE=-UARM_LARGE_MEMORY',

@@ -21,6 +21,7 @@
 | GPU/显示用户态 | ⛔ 未在 iOS 27 到桌面 | A730 的 iPadOS 18 资料不能当作 iOS 27 验证结果 |
 | 从零编译/CI | ✅ 原生内核 CI 通过 | run `52580366107`（`0d2511`、`macos-26`、`prelink=false`）步骤 16 编译成功；工件 `mach.development.pong` 20,523,552 字节，SHA-256 `f77f86871a82459f5515e287275cfadb85de9d891964ec3ef98d3276ec00bf5f`，`build_complete=true`、`returncode=0`；prelink/payload/userdata/真机仍不在这次 CI 范围内 |
 | 本地 WSL 内核 | ✅ 2026-12-30 构建成功 | `wsl-kernel.py --build --jobs 4`，Linux 自定义工具链；`mach.development.pong` 19,164,344 字节，SHA-256 `57d0eba707cafa29505befa3907fc641deb199bfd26e5ee8cdcc8fab7905cebd`，`build_complete=true`、`returncode=0`；与云端 Xcode 产物不同，未上机 |
+| UEFI + v4 启动镜像 | ✅ 固件/启动链 smoke 到内核 | 固定 `uefi-mondrian` 派生的 `unicornPkg` 构建出 3 MiB DEBUG FD；`fastboot boot` 一个原生内核 smoke v4 镜像后，用户观察到绿色内核面包屑；预链接内核与 USB 日志待下一轮，详见 [UEFI 与启动镜像](docs/UEFI-UNICORN.md) |
 
 最新交接与下一步见 [开发交接](docs/progress.md)。从 iPadOS 18 切到 iOS 27 的完整
 过程记录保留在 [历史进度](docs/progress-iphone-ios27.md)（截至 2026-12-22）；更晚的
@@ -110,7 +111,10 @@ workflow 支持手动选择 `runner`（默认 `macos-26`）和 `prelink`（默�
 | `patches/xnu-ipados27/` | 合并后的 12377 XNU 设备补丁系列 |
 | `kits/PongPlatform24/` | SM8475 硬件聚合构建入口（保留社区组件名） |
 | `scripts/check.py`、`sources.py`、`prepare.sh`、`wsl-kernel.py` | 原 `ios27-unicorn` 的 iOS 27 工具，已适配新目录 |
+| `firmware/uefi-unicorn/` | 固定在 `lwhhz/uefi-mondrian` 上的 unicorn UEFI 平台 overlay；完整设备树不提交 |
+| `scripts/build-unicorn-firmware.sh`、`stage-unicorn-uefi.sh`、`pack-ios27-bootimg.sh` | UEFI 固件、固定基础源码与 Android boot v4 镜像构建入口 |
 | `docs/progress.md` | **最新**交接（lc12/lc13） |
+| `docs/UEFI-UNICORN.md` | unicorn UEFI、v4 启动镜像与已做的真机 smoke 证据 |
 | `docs/progress-iphone-ios27.md` | 历史详细记录，保留作证据链 |
 | `migration/format2/soc-seed/` | 固定的 SM8475 SoC 种子 |
 | `userland/`、`kits/*/build-support/` | 继承的硬件/用户态运行时实现；部分 `*18` 运行时符号和旧 GPU 补丁仍在，但未被 kernel-macos 选中，也不是 iOS 27 全部完成的证明 |

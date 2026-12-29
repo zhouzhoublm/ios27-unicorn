@@ -295,6 +295,7 @@ jobs:
           test -s "$CACHE"
           python3 scripts/run-ios27-prelink.py \
             --tree "$OUT/tree" \
+            --kernel "$OUT/kernel/mach.development.pong" \
             --kernelcache "$CACHE" \
             --output-dir "$OUT/kernel" \
             --log "$OUT/logs/prelink.log" \

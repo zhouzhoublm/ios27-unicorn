@@ -5,6 +5,42 @@
 当前只保留 iOS 27.0.1 / 24A446 基线；更早的 iPadOS 18 → iOS 27 过程记录见
 [progress-iphone-ios27.md](progress-iphone-ios27.md)（截至 2026-12-22）。
 
+## 2026-12-30 — 云端预链接/payload、unicorn UEFI 与 v4 启动镜像
+
+- 云端 `kernel-macos` 增加 `payload` 输入：`payload=true` 隐含构建 RELEASE fileset
+  reference 与预链接，使用已暂存的 iPhone17,1 24A446 解压 kernelcache，随后用预链接
+  `kernel.macho` 生成 payload。固定 XnuPrelink 缺少参考的 fileset_match section 保护，
+  仓库增加 `patches/xnu-prelink/reference-sections.patch`。public workflow 不再读取真实
+  seed secret，payload 使用固定的合成 bring-up seed `554e49434f524e31`，避免把真实
+  `UNIXNU_UNIQUE_CHIP_ID` 带入公开 artifacts；真实 seed 只允许本机私有构建。
+- 首次 Intel runner 的 bootstrap 失败暴露了流程问题：XnuPrelink 位于 UniXNU 框架的
+  submodule 中，bootstrap/`unixnu payload` 会执行 submodule update，导致带本地补丁的
+  XnuPrelink 无法 checkout。现改为把固定 XnuPrelink 检出到 workspace 根目录并应用补丁，
+  通过 `scripts/run-ios27-prelink.py` 直接构造 prelink 参数，不再让 `unixnu prelink`
+  触碰它。arm64 macOS runner 持续排队并在 15 分钟后被 capacity 取消；新增
+  `macos-15-intel`/`macos-26-intel` 选项，Intel 任务可以正常启动。最终预链接内核和
+  payload 的云端结果以本轮 workflow artifact 与后续上机记录为准。
+- UEFI：以 `lwhhz/uefi-mondrian` @ `196012d9...` 为基础，新增
+  `firmware/uefi-unicorn/` overlay（`unicornPkg`、`Resources/Configs/unicorn.toml`），
+  保持 K60 的 SM8475 内存布局作为初始表，并将设备型号改为 Xiaomi 12S Pro。本机 WSL 用
+  固定 UniXNU `unixnu build firmware` 构建出 DEBUG FD：
+  `Build/unicornPkg/DEBUG_CLANGPDB/FV/SILICIUM_UEFI.fd`，3,145,728 字节，SHA-256
+  `8070367f56a49b5f7f34df5603948a31250da183f789c7cd8ac042ce44240363`。完整 live DTB
+  只作为本地输入注入 `FdtBlob`，不入库。
+- 固定 UniXNU 的 `bootimg.py` 只按 v0 解析，v4 镜像会自检失败；加入参考实现的
+  `patches/unixnu-core/ios27-bootimg-v4.patch` 后，`unixnu bootimg` 可正确生成并往返
+  校验 v4。仓库同时提供 `scripts/pack-ios27-bootimg.sh` 和独立
+  `scripts/verify-ios27-boot-image.py`。
+- 真机 smoke：用本地原生内核临时生成 `native-smoke` payload（合成 seed）和 101,265,408
+  字节 v4 镜像，SHA-256 `4c856a3f61ff980ab5636e8403d43100e2946560bb9df05147a5cf0f6bb12df9`；
+  `fastboot boot` 被设备接受，用户观察到屏幕进入内核绿色面包屑/stage bar。该次测试的
+  early kernel 路径未枚举 USB CDC，主机没有采集到日志；这不是预链接内核的上机结果。
+  测试只做 RAM boot，设备之后由用户重启回 fastboot，未写任何分区。
+- 尚未完成：把云端 fileset prelinked `kernel.macho` 和 payload 换入同一 v4/FD 后重新
+  `fastboot boot` 并抓 USB 日志；参考 `K60KeypadDeviceLib` 的音量上键仍是 PMIC PPID
+  `0x18d`，与 unicorn 实测 TLMM GPIO6 不一致；参考基础中的 ACPI 表仍是 K60 的。详见
+  [UEFI 与启动镜像](UEFI-UNICORN.md)。
+
 ## 2026-12-29 — 单基线合并与 kernel-macos 流程
 
 - 合并方向：`UniXNU-unicorn-1` 提供 SM8475 设备树、硬件组件和构建配方；
