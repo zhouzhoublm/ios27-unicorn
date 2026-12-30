@@ -57,8 +57,25 @@
   USB CDC 端口，`work/device-logs/usblog-20261230-075759.log` 为 0 字节。即预链接
   candidate 能进入早期 XNU，但本轮没有得到 USB 内核日志，也没有到达 launchd。
   设备停在绿色画面，需要手动重启回 fastboot；测试仍只做 RAM boot，未写任何分区。
-- 尚未完成：让预链接内核越过绿色面包屑并让 `k60_usblog=2` 的 CDC 枚举；这需要
-  继续定位内核早期阻塞/Prelink 未闭合引用，不是打包步骤本身。参考
+- **绿色卡死的根因与修复（2026-12-30）**：云端 payload 由旧框架
+  `scripts/unixnu/devicetree.py` 生成，`/chosen/random-seed` 只有 64 字节；xnu-12377
+  的 `BOOTLOADER_ENTROPY_REQUEST_SIZE` 是 4×SEED_SIZE = 256 字节，内核在控制台出现前
+  就停下。仓库新增 `patches/unixnu-core/ios27-random-seed-256.patch`，本地用同一云端
+  prelinked kernel 重建 payload；从生成的 ADT 中核实 `random-seed` 长度字段为
+  `0x100`。同时把 `k60_fontscale=2` 加入 payload args；用户确认 panic 日志字体明显
+  变大。新的 v4 大字镜像 `ios27-prelinked-256-font.img`（101,265,408 字节，SHA-256
+  `1ba01f8e810323c4d2145f568064241aeff03e0f70e9dde0f2ce5e71929ba511`）经
+  `fastboot boot` 后已越过大字面包屑，显示完整控制台 panic。
+- 当前 panic：`Unexpected fault in kernel static region`，pc
+  `0xfffffff00b2949a4` 经 native 符号映射为
+  `OSMetaClass::postModLoad(void*)+0x310`；调用链为
+  `kernel_bootstrap_thread → PE_lockdown_iokit → InitIOKit → OSlibkernInit →
+  OSRuntimeInitializeCPP → OSMetaClass::postModLoad`。远地址
+  `0xfffffff00f96cbc0` 落在已加载静态段外，预链接 closure 还有 25 个未解析引用
+  （`missing`）和 427 个桩函数，`loadable=false`。panic 发生在 USB logger 启动之前，
+  所以仍没有 USB CDC 日志。
+- 尚未完成：解决 `OSMetaClass::postModLoad` 的预链接数据/闭包故障，直到 `k60_usblog=2`
+  的 CDC 能枚举并采集日志；也可尝试在 kext 初始化前提供另一条日志通道。参考
   `K60KeypadDeviceLib` 的音量上键仍是 PMIC PPID `0x18d`，与 unicorn 实测 TLMM GPIO6
   不一致；参考基础中的 ACPI 表仍是 K60 的。详见
   [UEFI 与启动镜像](UEFI-UNICORN.md)。

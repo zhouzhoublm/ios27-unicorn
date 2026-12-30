@@ -326,6 +326,12 @@ jobs:
           UNIXNU_UNIQUE_CHIP_ID: 554e49434f524e31
         run: |
           set -euo pipefail
+          # xnu-12377 requests 256 bytes from /chosen/random-seed; the pinned
+          # framework generator still writes 64, which stops at the green
+          # breadcrumb before the console exists.
+          PATCH="$GITHUB_WORKSPACE/device/patches/unixnu-core/ios27-random-seed-256.patch"
+          git -C . apply --check "$PATCH"
+          git -C . apply "$PATCH"
           OUT="$UNIXNU_OUT/unicorn/$OS_PROFILE/unicorn_ios27"
           command -v mformat >/dev/null || { echo 'mformat is required for payload'; exit 1; }
           test -s "$OUT/kernel/kernel.macho"

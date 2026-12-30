@@ -117,10 +117,23 @@ payload 字节一致，并确认 payload 中有 kernel/ADT 标记。
   （`e8e3dd49...`，93,290,496 B）和 payload（`23b80315...`，96 MiB）；将其与本地
   FD、`hardware.dtb` 打包为 v4 `ios27-prelinked-boot.img`（101,265,408 B，SHA-256
   `6ec4ca1b453e8eca551ef5f4fc27f291e21dc4506e71e3fa97e72c2c110244a0`）并
-  `fastboot boot`。设备仍停在绿色面包屑，15 分钟内没有 USB CDC 枚举，因此**尚未
-  取得 USB 内核日志**。prelink 报告为 `mapping_complete=false`、`loadable=false`、
-  `runtime_qualified=false`（25 unresolved、427 stubs），属于 bring-up candidate。
-  手机会留在绿色画面，需要手动重启回 fastboot；没有写任何分区。
+  `fastboot boot`。设备停在绿色面包屑。随后确认原因是该 payload 的
+  `/chosen/random-seed` 只有 64 字节，而 xnu-12377 要求 256 字节；详见下一条。
+- **256 字节 random-seed 与大字诊断镜像**：设备仓增加
+  `patches/unixnu-core/ios27-random-seed-256.patch`，workflow 的 payload 步骤也会应用
+  它。用同一云端预链接内核和修正后的框架在本地重建 payload，ADT 中 `random-seed`
+  长度字段确认为 `0x100`。加入 `k60_fontscale=2` 后得到 v4
+  `ios27-prelinked-256-font.img`（101,265,408 B，SHA-256
+  `1ba01f8e810323c4d2145f568064241aeff03e0f70e9dde0f2ce5e71929ba511`）。
+  `fastboot boot` 后内核越过了绿色面包屑并显示完整控制台 panic；用户确认 panic
+  字体明显变大。
+- 当前仍无 USB 日志：panic 发生在 `OSMetaClass::postModLoad(void*)`（pc
+  `0xfffffff00b2949a4`），调用链经过 `InitIOKit → OSRuntimeInitializeCPP`；远地址
+  `0xfffffff00f96cbc0` 位于已加载静态段外。prelink 报告为
+  `mapping_complete=false`、`loadable=false`、`runtime_qualified=false`（25 个
+  unresolved closure references、427 个 stubs、`missing` 分布在多个 kext），属于
+  bring-up candidate。panic 先于 `k60_usblog_start()` 的 USB CDC 枚举，因此没有
+  USB CDC 日志；手机会停在 panic 画面，需要手动重启回 fastboot；没有写任何分区。
 
 ## 安全边界
 

@@ -1,0 +1,20 @@
+From: prior unicorn iOS 27 bring-up (progress-iphone-ios27.md, 2026-12-22)
+Subject: devicetree: provide the 256-byte random-seed xnu-12377 requests
+
+xnu-12377 requests 4*SEED_SIZE = 256 bytes from the bootloader and panics
+before the console exists when the ADT /chosen/random-seed is only the
+64-byte value the older framework generator emitted. On unicorn this appears
+as the kernel stopping just after the slot-9 (green) breadcrumb.
+
+diff --git a/scripts/unixnu/devicetree.py b/scripts/unixnu/devicetree.py
+--- a/scripts/unixnu/devicetree.py
++++ b/scripts/unixnu/devicetree.py
+@@ -305,7 +305,7 @@
+     dram_base, dram_size = registers(memory[0])[0]
+     if payload.get('dram_size') is not None and int(str(payload['dram_size']), 0) != dram_size:
+         raise Error('payload.dram_size differs from the hardware DTS')
+-    chosen = [('random-seed', os.urandom(64)), ('dram-base', struct.pack('<Q', dram_base)),
++    chosen = [('random-seed', os.urandom(256)), ('dram-base', struct.pack('<Q', dram_base)),
+               ('dram-size', struct.pack('<Q', dram_size)), *empty_nvram_proxy()]
+     if unique_chip_id:
+         seed = int(str(unique_chip_id), 16)

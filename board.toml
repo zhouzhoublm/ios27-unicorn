@@ -149,6 +149,8 @@ kernel_args = [
   "debug=0x14e",
   "serial=3",
   "k60_usblog=2",
+  # 2x on-screen kernel/panic console (allowed range 2..4; see the XNU patch)
+  "k60_fontscale=2",
   "pong_ramoops_dump=1",
   "pong_disable_swap=1",
   "pong_skip_setup=1",

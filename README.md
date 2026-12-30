@@ -23,7 +23,7 @@
 | 本地 WSL 内核 | ✅ 2026-12-30 构建成功 | `wsl-kernel.py --build --jobs 4`，Linux 自定义工具链；`mach.development.pong` 19,164,344 字节，SHA-256 `57d0eba707cafa29505befa3907fc641deb199bfd26e5ee8cdcc8fab7905cebd`，`build_complete=true`、`returncode=0`；与云端 Xcode 产物不同，未上机 |
 | UEFI + v4 启动镜像 | ✅ 固件/启动链 smoke 到内核 | 固定 `uefi-mondrian` 派生的 `unicornPkg` 构建出 3 MiB DEBUG FD；`fastboot boot` 一个原生内核 smoke v4 镜像后，用户观察到绿色内核面包屑；预链接镜像上机见下一行，详见 [UEFI 与启动镜像](docs/UEFI-UNICORN.md) |
 | 云端预链接 + payload | ✅ run `52635050429` | `macos-15-intel`、`prelink=true`、`payload=true`；fileset prelinked kernel 93,290,496 B、SHA-256 `e8e3dd49…`，payload 96 MiB、SHA-256 `23b80315…`；prelink 报告 `loadable=false`，25 unresolved / 427 stubs |
-| 预链接镜像上机 | ⚠ RAM boot 到绿色面包屑，无 USB 日志 | v4 101,265,408 B、SHA-256 `6ec4ca1b…`；`fastboot boot` 被接受，但 15 分钟内没有 USB CDC 端口，未到 launchd；未写分区 |
+| 预链接镜像上机 | ⚠ 256 字节 seed 修复后到控制台 panic，无 USB 日志 | 大字镜像 `ios27-prelinked-256-font.img` 101,265,408 B、SHA-256 `1ba01f8e…`；`k60_fontscale=2` 经用户确认字体明显变大；panic 位于 `OSMetaClass::postModLoad`，早于 USB logger 启动；未写分区 |
 
 最新交接与下一步见 [开发交接](docs/progress.md)。从 iPadOS 18 切到 iOS 27 的完整
 过程记录保留在 [历史进度](docs/progress-iphone-ios27.md)（截至 2026-12-22）；更晚的
@@ -99,8 +99,10 @@ chained-fixup 解码的 IOStorageFamily vtable 推导（用真实 `reference.o` 
 run `52635050429`，详见 [progress.md](docs/progress.md)）。workflow 还支持
 `payload`、`reference_lto` 与 Intel runner 选项。fileset prelinked kernel 的
 `PONG RELEASE` reference 和 24A446 fileset 配对已成功，但产物仍是
-`loadable=false` 的 bring-up candidate；把该 candidate 打包上机只走到绿色面包屑，
-没有取得 USB 日志，未到 launchd。不要把“云端构建成功”写成“系统可启动”。
+`loadable=false` 的 bring-up candidate。该 run 的旧 payload 仍含 64 字节
+`random-seed`，已由本地的 256 字节 seed 补丁重建；新镜像能显示大字 panic，但在
+`OSMetaClass::postModLoad` 处失败，仍未取得 USB 日志或到达 launchd。不要把“云端构建
+成功”写成“系统可启动”。
 `.github/workflows/ios27-check.yml` 是可在 Ubuntu 24.04 上运行的离线配置/DTB 检查。
 
 ## 目录与合并来源
