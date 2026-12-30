@@ -19,7 +19,20 @@
   通过 `scripts/run-ios27-prelink.py` 直接构造 prelink 参数，不再让 `unixnu prelink`
   触碰它。arm64 macOS runner 持续排队并在 15 分钟后被 capacity 取消；新增
   `macos-15-intel`/`macos-26-intel` 选项，Intel 任务可以正常启动。最终预链接内核和
-  payload 的云端结果以本轮 workflow artifact 与后续上机记录为准。
+  payload 已由 run **52635050429**（提交 `28f27bed...`，`macos-15-intel`，
+  `prelink=true`、`payload=true`）成功生成。为使 fileset reference 能在当前树链接：
+  BCM2837 改为现有 PONG 机器配置；对 source-corecrypto/pthread 归档缺失按当前
+  defconfig 处理；加入 LLVM profile 桩和 Pong/corecrypto 链接桩；`emit_prelink` 在
+  Pong 内核没有 `__fips_hmacs` 字段时跳过该字段而不伪造 HMAC（仍拒绝字段存在但
+  长度错误的形状）。
+- 云端预链接结果：`kernel.macho` 93,290,496 字节，SHA-256
+  `e8e3dd4951d8dcdf3ccf214ce389e4dcf9bf3349557fb68fbb4e8d9dd7e960ad`；
+  `payload.json` 的 kernel/payload kernel 摘要与之一致。payload 为 100,663,296 字节
+  （96 MiB），SHA-256 `23b803150875d66bb5b6fa0a1b94175dd1c4d691680c7e33ab7efea05e1c83df`，
+  ADT SHA-256 `96f6bf0dfe3d38c0cbd7d4320683347ef67b32dca6ea2bd4d5a66e5f999f6241`。
+  prelink 报告 `mapping_complete=false`、`loadable=false`、`runtime_qualified=false`，
+  日志记录 25 个 unresolved closure references、427 个 stubbed functions；这是
+  bring-up candidate，不能视为运行时已 qualified。
 - UEFI：以 `lwhhz/uefi-mondrian` @ `196012d9...` 为基础，新增
   `firmware/uefi-unicorn/` overlay（`unicornPkg`、`Resources/Configs/unicorn.toml`），
   保持 K60 的 SM8475 内存布局作为初始表，并将设备型号改为 Xiaomi 12S Pro。本机 WSL 用
@@ -36,9 +49,18 @@
   `fastboot boot` 被设备接受，用户观察到屏幕进入内核绿色面包屑/stage bar。该次测试的
   early kernel 路径未枚举 USB CDC，主机没有采集到日志；这不是预链接内核的上机结果。
   测试只做 RAM boot，设备之后由用户重启回 fastboot，未写任何分区。
-- 尚未完成：把云端 fileset prelinked `kernel.macho` 和 payload 换入同一 v4/FD 后重新
-  `fastboot boot` 并抓 USB 日志；参考 `K60KeypadDeviceLib` 的音量上键仍是 PMIC PPID
-  `0x18d`，与 unicorn 实测 TLMM GPIO6 不一致；参考基础中的 ACPI 表仍是 K60 的。详见
+- 预链接镜像上机：把上述云端 payload（内含 fileset prelinked kernel）、
+  `device-tree/hardware.dtb` 和本地构建的 3 MiB FD 打包为 v4
+  `ios27-prelinked-boot.img`，101,265,408 字节，SHA-256
+  `6ec4ca1b453e8eca551ef5f4fc27f291e21dc4506e71e3fa97e72c2c110244a0`。
+  `fastboot boot` 被接受；用户报告屏幕仍是内核绿色面包屑，主机在 15 分钟内没有看到
+  USB CDC 端口，`work/device-logs/usblog-20261230-075759.log` 为 0 字节。即预链接
+  candidate 能进入早期 XNU，但本轮没有得到 USB 内核日志，也没有到达 launchd。
+  设备停在绿色画面，需要手动重启回 fastboot；测试仍只做 RAM boot，未写任何分区。
+- 尚未完成：让预链接内核越过绿色面包屑并让 `k60_usblog=2` 的 CDC 枚举；这需要
+  继续定位内核早期阻塞/Prelink 未闭合引用，不是打包步骤本身。参考
+  `K60KeypadDeviceLib` 的音量上键仍是 PMIC PPID `0x18d`，与 unicorn 实测 TLMM GPIO6
+  不一致；参考基础中的 ACPI 表仍是 K60 的。详见
   [UEFI 与启动镜像](UEFI-UNICORN.md)。
 
 ## 2026-12-29 — 单基线合并与 kernel-macos 流程

@@ -16,5 +16,8 @@ This device repository contains or builds against these separately licensed proj
   `patches/unixnu-core/ios27-bootimg-v4.patch` are adapted from
   `lwhhz/UniXNU-mondrian` under the same BSD-2-Clause-Patent terms. The UEFI base
   and its submodules are fetched at pinned commits and are not redistributed here.
+- `patches/xnu-prelink/ios27-optional-corecrypto-hmac.patch` is a local bring-up
+  adaptation of the pinned XnuPrelink emitter for a kernel built without a
+  kernel-side `__fips_hmacs` section; retain the upstream XnuPrelink licence.
 
 The device-level license does not replace a component's file-level license.

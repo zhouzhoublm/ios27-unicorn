@@ -113,6 +113,14 @@ payload 字节一致，并确认 payload 中有 kernel/ADT 标记。
 - 该次绿色画面停在旧内核早期路径，主机未看到 USB CDC 端口；下一步必须换入云端生成的
   **fileset prelinked kernel** 与 payload，再用 `k60_usblog=2` + `pong_ramoops_dump=1`
   采集 USB 日志。
+- 2026-12-30 后续：云端 run `52635050429` 已成功生成 fileset prelinked kernel
+  （`e8e3dd49...`，93,290,496 B）和 payload（`23b80315...`，96 MiB）；将其与本地
+  FD、`hardware.dtb` 打包为 v4 `ios27-prelinked-boot.img`（101,265,408 B，SHA-256
+  `6ec4ca1b453e8eca551ef5f4fc27f291e21dc4506e71e3fa97e72c2c110244a0`）并
+  `fastboot boot`。设备仍停在绿色面包屑，15 分钟内没有 USB CDC 枚举，因此**尚未
+  取得 USB 内核日志**。prelink 报告为 `mapping_complete=false`、`loadable=false`、
+  `runtime_qualified=false`（25 unresolved、427 stubs），属于 bring-up candidate。
+  手机会留在绿色画面，需要手动重启回 fastboot；没有写任何分区。
 
 ## 安全边界
 

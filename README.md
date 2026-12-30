@@ -21,7 +21,9 @@
 | GPU/显示用户态 | ⛔ 未在 iOS 27 到桌面 | A730 的 iPadOS 18 资料不能当作 iOS 27 验证结果 |
 | 从零编译/CI | ✅ 原生内核 CI 通过 | run `52580366107`（`0d2511`、`macos-26`、`prelink=false`）步骤 16 编译成功；工件 `mach.development.pong` 20,523,552 字节，SHA-256 `f77f86871a82459f5515e287275cfadb85de9d891964ec3ef98d3276ec00bf5f`，`build_complete=true`、`returncode=0`；prelink/payload/userdata/真机仍不在这次 CI 范围内 |
 | 本地 WSL 内核 | ✅ 2026-12-30 构建成功 | `wsl-kernel.py --build --jobs 4`，Linux 自定义工具链；`mach.development.pong` 19,164,344 字节，SHA-256 `57d0eba707cafa29505befa3907fc641deb199bfd26e5ee8cdcc8fab7905cebd`，`build_complete=true`、`returncode=0`；与云端 Xcode 产物不同，未上机 |
-| UEFI + v4 启动镜像 | ✅ 固件/启动链 smoke 到内核 | 固定 `uefi-mondrian` 派生的 `unicornPkg` 构建出 3 MiB DEBUG FD；`fastboot boot` 一个原生内核 smoke v4 镜像后，用户观察到绿色内核面包屑；预链接内核与 USB 日志待下一轮，详见 [UEFI 与启动镜像](docs/UEFI-UNICORN.md) |
+| UEFI + v4 启动镜像 | ✅ 固件/启动链 smoke 到内核 | 固定 `uefi-mondrian` 派生的 `unicornPkg` 构建出 3 MiB DEBUG FD；`fastboot boot` 一个原生内核 smoke v4 镜像后，用户观察到绿色内核面包屑；预链接镜像上机见下一行，详见 [UEFI 与启动镜像](docs/UEFI-UNICORN.md) |
+| 云端预链接 + payload | ✅ run `52635050429` | `macos-15-intel`、`prelink=true`、`payload=true`；fileset prelinked kernel 93,290,496 B、SHA-256 `e8e3dd49…`，payload 96 MiB、SHA-256 `23b80315…`；prelink 报告 `loadable=false`，25 unresolved / 427 stubs |
+| 预链接镜像上机 | ⚠ RAM boot 到绿色面包屑，无 USB 日志 | v4 101,265,408 B、SHA-256 `6ec4ca1b…`；`fastboot boot` 被接受，但 15 分钟内没有 USB CDC 端口，未到 launchd；未写分区 |
 
 最新交接与下一步见 [开发交接](docs/progress.md)。从 iPadOS 18 切到 iOS 27 的完整
 过程记录保留在 [历史进度](docs/progress-iphone-ios27.md)（截至 2026-12-22）；更晚的
@@ -82,8 +84,9 @@ SDK 和已解析 `.config`；**仅克隆本仓库不能从零编译完整内核*
 `.github/workflows/kernel-macos.yml` 只接受手动触发，固定 OS 为 `ios-27.0.1-24A446`：
 递归检出公开 SM8475 驱动镜像和固定版本的 UniXNU/XnuPrelink，安装唯一 iOS 27 profile，
 组装构建树、编译硬件 DTB，并以 arm64e 编 Pong 原生内核。默认 `prelink=false`；
-`prelink=true` 才会额外构建 RELEASE fileset reference 并执行 `unixnu prelink`。
-上传 `kernel/`、`device-tree/` 与日志；不操作手机。
+`prelink=true` 才会额外构建 PONG RELEASE fileset reference 并运行固定 XnuPrelink；
+`payload=true` 会构建 payload（隐含 prelink）。payload 使用公开的合成 bring-up seed，
+不读取真实设备 seed secret。上传 `kernel/`、`device-tree/` 与日志；不操作手机。
 离线检查 `ios27-check` 已在 GitHub 成功；`kernel-macos` 已实际跑过子模块/bootstrap/
 tree/DTB、XNU 补丁应用、DriverKit/TrustCache 头文件恢复、ArmDTPlatform/ArmCpu
 编译与 IOStorageFamily-323 头文件准备。已修复旧补丁目录引用、匿名 API 限流
@@ -92,10 +95,12 @@ iPhone17,1 **24A446** kernelcache 预热（workflow 从 board URL 只取 KernelC
 并解压到 `apple/ios27-24A446/`）。24A446 kernelcache 的符号表为空，Storage 绑定现由
 chained-fixup 解码的 IOStorageFamily vtable 推导（用真实 `reference.o` 的纯虚槽指纹
 验证唯一候选）。这些是互补的头文件/内核缓存版本，不是第二条 OS 基线。
-**云端原生内核编译已通过**（run `52580366107`，详见 [progress.md](docs/progress.md)）；
-workflow 支持手动选择 `runner`（默认 `macos-26`）和 `prelink`（默认 false），但
-`prelink=true`、payload、userdata 与真机启动尚未验证。不要把原生内核构建成功扩大成
-整机可启动。
+**云端原生内核编译与预链接/payload 均已通过**（原生 run `52580366107`；预链接/payload
+run `52635050429`，详见 [progress.md](docs/progress.md)）。workflow 还支持
+`payload`、`reference_lto` 与 Intel runner 选项。fileset prelinked kernel 的
+`PONG RELEASE` reference 和 24A446 fileset 配对已成功，但产物仍是
+`loadable=false` 的 bring-up candidate；把该 candidate 打包上机只走到绿色面包屑，
+没有取得 USB 日志，未到 launchd。不要把“云端构建成功”写成“系统可启动”。
 `.github/workflows/ios27-check.yml` 是可在 Ubuntu 24.04 上运行的离线配置/DTB 检查。
 
 ## 目录与合并来源
