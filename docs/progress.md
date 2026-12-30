@@ -8,9 +8,9 @@
 > 最新（2026-12-30 晚）：已确认 `userdata` 中已有 24A446 根系统（OS/SystemOS 哈希匹配）；
 > 修复 NativeUfs 存储绑定、`PongUfsBlock` vtable 链并进入 APFS 后，APFS 的 13 个未解析
 > stub 已全部重绑（静态校验 4,676 个 APFS fixup，无槽仍指向 `_unixnu_fileset_unmapped`）；
-> IOStorageFamily 与 AppleEffaceableStorage 的 4 个存储/SHA1 stub 也已重绑。含 panic→
-> USB flush→fastboot 复位路径的 `ios27-usblog23-256-font.img` 已排队，**尚未上机**；
-> 手机当前无 fastboot/ADB/COM，未写分区。详见下方最新段。
+> IOStorageFamily 与 AppleEffaceableStorage 的 4 个存储/SHA1 stub、AMFI 的 12 个 stub 也已
+> 重绑。含 panic→USB flush→fastboot 复位路径的 `ios27-usblog24-256-font.img` 已排队，
+> **尚未上机**；手机当前无 fastboot/ADB/COM，未写分区。详见下方最新段。
 
 ## 2026-12-30 — 云端预链接/payload、unicorn UEFI 与 v4 启动镜像
 
@@ -268,12 +268,22 @@
   `a59f451c0415e7980800000000000000`。对 `usblog23` 的静态解析显示 IOStorageFamily 和
   AppleEffaceableStorage 的未解析槽均为 0。
 - **其他 kext 的剩余 stub（静态）**：基础预链接镜像仍有 153 个未解析槽；APFS 与上述两个
-  kext 修完后剩 136 个，分布在这些 kext：AMFI 35、IOHIDFamily 16、AppleARMPlatform 11、
-  IOGPUFamily 11、IOAVFamily 10、IOSurface 9、ApplePMGR 7、sandbox 6、
-  AppleARMWatchdogTimer 5、AppleM2ScalerCSCDriver 4、IOMobileGraphicsFamily 4、
+  kext 修完后剩 136 个，其中 AMFI 再修 12 个后剩 124 个。分布：AMFI 23、IOHIDFamily 16、
+  AppleARMPlatform 11、IOGPUFamily 11、IOAVFamily 10、IOSurface 9、ApplePMGR 7、
+  sandbox 6、AppleARMWatchdogTimer 5、AppleM2ScalerCSCDriver 4、IOMobileGraphicsFamily 4、
   Image4 4、CoreAnalyticsFamily 3、IOCryptoAcceleratorFamily 3、IODARTFamily 2、
   IOHDCPFamily 2、IOReportFamily 2、AppleImage4 1、AppleIISController 1。
   这些计数不代表它们都会在 root mount 前被调用。
+- **AMFI 12 个高置信度绑定**：`scripts/patch-ios27-amfi-imports.py` 新增：trust cache
+  runtime UUID 检查 → `_check_trust_cache_runtime_for_uuid`（`0x789801c`）；`memchr`
+  → `_memchr`（`0x7552de0`）；6 个 csblob getter/setter → `_csblob_get_auxiliary_info`、
+  `_csblob_get_trust_level`、`_csblob_get_code_directory`、
+  `_csblob_os_entitlements_set/copy/get`；`_csblob_get_entitlements` 与
+  `_csblob_get_der_entitlements`；`_enable_developer_mode` / `_disable_developer_mode`。
+  Start/Stop 与 developer-mode 查询结构、csblob 字段偏移和调用集均已逐项核对。对
+  `usblog24` 的静态解析显示 AMFI 未解析槽从 35 降到 23，12 个绑定全部匹配。
+  其余 23 个 AMFI 目标中，`proc_getcdhash`、`csblob_register_profile` 等原版与 native
+  实现差异较大，暂未绑定。
 - **Data raw APFS 兼容**：24A446 镜像的 OS/SystemOS/Data 都是 raw APFS（`NXSB` @32），
   但 `PongUfsBlock::start` 只对 `window.name == "OS"` 放行 raw APFS。新增
   `scripts/patch-ios27-raw-apfs-data.py` 把最终 `0xb45794c` 的 `cbnz w0` 改为 NOP，使
@@ -296,6 +306,8 @@
     尚未上机。
   - `usblog23`（+ IOStorageFamily 2 个与 AppleEffaceableStorage 2 个绑定，kernel
     `b3cc2b3e…`、payload `d1755e02…`、boot image `5f24b434…`）已生成并排队，尚未上机。
+  - `usblog24`（+ AMFI 12 个绑定，kernel `af7752e1…`、payload `f23cb7f3…`、boot image
+    `66273afe…`）已生成；队列已切到它，尚未上机。
 - **panic 自动复位补丁（未上机验证）**：新增
   `scripts/patch-ios27-panic-autoreset.py`，把 `kdp_machine_reboot_type`（`0xab6dfe4`）
   入口 60 字节替换为 trampoline：`bti c; stp x29,x30,[sp,#-0x10]!; mov x29,sp;
@@ -308,7 +320,9 @@
   该路径静态反汇编已核对，但**还没有任何真机证据**。
 - **自动测试与复位说明**：本机已常驻 USB 日志捕获（自动重连、每次枚举生成独立日志）和
   fastboot 队列 runner（读取 `auto-boot-job.json`，手机在 fastboot 时执行 `fastboot boot`；
-  ADB recovery 时可执行 `adb reboot bootloader`）。`usblog19/usblog20` 的 `debug=0x14e`
+  ADB recovery 时可执行 `adb reboot bootloader`）。本机 runner 已支持：存在待启动 boot
+  任务且 ADB 处于 recovery 时自动先 `adb reboot bootloader`；任务可选 `attempts`，在
+  panic 自动复位回 fastboot 后按剩余次数重试。`usblog19/usblog20` 的 `debug=0x14e`
   含 `DB_NMI`，arm64 上把 `panicDebugging` 设为 TRUE，panic 路径直接跳过
   `kdp_machine_reboot_type` 复位；同时 `PE_halt_restart` 仍为 NULL（`PongBootCapture::start`
   未被驱动调用），所以 panic 后停在 panic 屏、不会自动回 fastboot。`usblog22` 的 trampoline
