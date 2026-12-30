@@ -3,19 +3,30 @@
 
 The prelinked kernel includes Apple's real AppleMobileFileIntegrity kext.
 Its MAC policy registers mpo_vnode_check_signature at ops-table offset 0x980
-and mpo_vnode_check_exec at offset 0x810.  The signature hook rejects the
-adhoc-signed /pong/init development helper with:
+and mpo_vnode_check_exec at offset 0x810.  On usblog35 the signature hook
+rejected the adhoc-signed /pong/init development helper with:
 
     AMFI: '/pong/init' is adhoc signed.
     AMFI: '/pong/init': unsuitable CT policy 0 ... rejecting signature.
 
 The policy is built at runtime in init code at 0x920fb4c onward: x8 is the
-ops table (0x80c33e8) and the two PAC-signed hook pointers are stored with
-str x16, [x8, #0x980] (0x920fbdc) and str x16, [x8, #0x810] (0x920fc90).
-Both slots are zero in the preimage.  Replace those two stores with NOPs so
-the MAC framework's MAC_CHECK macro skips the NULL hooks.  The miniamfi
-development policy (amfi_get_out_of_my_way=1) and the rest of the AMFI
-policy/ops table remain registered.
+ops table (0x80c33e8).  Hook stores handled here:
+
+  mpo_cred_label_update_execve   offset 0x90   str at 0x920fbb4
+  mpo_proc_check_launch_constraints offset 0x158 str at 0x920fc54
+  mpo_vnode_check_exec           offset 0x810  str at 0x920fc90
+  mpo_vnode_check_signature      offset 0x980  str at 0x920fbdc
+
+The signature hook rejected the adhoc-signed /pong/init on usblog35.  After
+the signature and exec hooks were NULLed, the credential-label hook ran and
+caused a data abort in _csblob_os_entitlements_set+0x48 because the skipped
+validation left incomplete entitlements (usblog37).  After that hook was
+NULLed, process_signature reached the launch-constraints hook (usblog39),
+which tail-called an unresolved AMFI import (GOT 0x80c8298).  All four slots
+are zero in the preimage.  Replace the stores with NOPs so the MAC framework
+skips the NULL hooks.  The miniamfi development policy
+(amfi_get_out_of_my_way=1) and the rest of the AMFI policy/ops table remain
+registered.
 
 This is a development bypass for the bring-up kernel, not a substitute for
 signing the helper with a trust-cache-accepted identity.
@@ -28,6 +39,8 @@ from pathlib import Path
 
 NOP = 0xd503201f
 STORES = (
+    (0xfffffff00920fbb4, 0xf9004910, 'mpo_cred_label_update_execve', 0x90),
+    (0xfffffff00920fc54, 0xf900ad10, 'mpo_proc_check_launch_constraints', 0x158),
     (0xfffffff00920fbdc, 0xf904c110, 'mpo_vnode_check_signature', 0x980),
     (0xfffffff00920fc90, 0xf9040910, 'mpo_vnode_check_exec', 0x810),
 )

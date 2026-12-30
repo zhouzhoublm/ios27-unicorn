@@ -1,6 +1,6 @@
 # 开发交接：先确认正在测试哪个版本
 
-本页是合并后仓库的**最新状态**（2026-12-29 整理）。设备仓来自
+本页是合并后仓库的**最新状态**（2026-12-31 整理）。设备仓来自
 `zhouzhoublm/UniXNU-unicorn-1`，本页与 lc13 资料来自 `zhouzhoublm/ios27-unicorn`。
 当前只保留 iOS 27.0.1 / 24A446 基线；更早的 iPadOS 18 → iOS 27 过程记录见
 [progress-iphone-ios27.md](progress-iphone-ios27.md)（截至 2026-12-22）。
@@ -18,11 +18,129 @@
 > 查找路径因 gate_close 错配 panic；`usblog35` 改绑 `_lck_rw_gate_close` 后于 00:58
 > 取得 30,333 字节 USB 日志：**APFS OS/SystemOS/Data 全部挂载成功（SystemOS union PASS、
 > Data rw），PID 1 已加载 `/pong/init`**；但真实 AMFI kext 以 `adhoc signed` /
-> `unsuitable CT policy 0` 拒绝 helper，随后在 OSEntitlements 清理 panic。`usblog36` 已把
-> AMFI ops 表的 `mpo_vnode_check_signature`（0x980）和 `mpo_vnode_check_exec`（0x810）
-> 两个 MAC hook 置空（保留 miniamfi），等待手动上机。**launchd/SpringBoard 尚未验证。**
+> `unsuitable CT policy 0` 拒绝 helper，随后在 OSEntitlements 清理 panic。`usblog37` 验证了
+> panic-safe 自动复位（flush 后直接 SMC SYSTEM_RESET，不再调用会取锁的 `k60_prime_restart`）；
+> `usblog37`–`usblog42` 每次 panic 后均自动回到 fastboot。`usblog38` 绕过 `process_signature`
+> 的 init SIGKILL 分支；`usblog40` 使 `/pong/init` 真正执行并进入 open 系统调用；`usblog41–42`
+> 绑定 Sandbox 5 个未解析导入后，helper 已 `exec original /sbin/launchd.ios`，dyld 开始映射并
+> 处理用户态缺页。`usblog43` 又绑定 AMFI `csfg_get_csblob`；`usblog43b` 的 259,989 B 长窗口
+> 日志确认 launchd.ios 在 dyld 映射共享缓存后因 `.75.dylddata` 的 AUTH_DATA+CONST_DATA 页读缺页
+> 失败而 SIGBUS（namespace 2 subcode 0xa；coredump 又触发 memorystatus panic）。
+> `usblog44` 补上 ADT 的 `darwinboot-memory-ranges`/`pong-allocatable-ram` 内存契约后，Pong RAM
+> 从 1 bank/288 MiB 提升到 3 banks/4864 MiB，memorystatus panic 消失，但仍在同一页 SIGBUS。
+> `usblog45` 通过 `dyld_flags=0x200008`（forceRWDataConst）越过该页，当前停在 dyld `prepare`
+> 写 `libdyld.__TPRO_CONST,__dyld_apis`（0x1fd678030）的第二次同页写 SIGBUS；`usblog46` 清除
+> `no_copy_on_read` 反而退回第一处失败（负结果）。
+> **launchd/SpringBoard 尚未完整启动。**
 > 主机只做 `fastboot boot`；本轮内核以 `pong_ufs_readwrite=1` 挂载 Data rw，可能有 APFS
 > 写入。24h runner/USB 捕获已按要求停止，后续改为手动单次启动与读日志。
+> `ios27-check` 已修复为 success（run `52809082172`；DTB 当前哈希 `f05f191f…`，dtc 1.6.1/1.7.0
+> 均产 6554 B）。
+
+### 2026-12-31 凌晨 — panic-safe 复位、AMFI/Sandbox 绕过与 launchd.ios
+
+- **panic-safe 自动复位（真机已验证）**：`scripts/patch-ios27-panic-safe-reset.py` 把
+  `kdp_machine_reboot_type`（`0xab6dfe4`）的 60 字节改为
+  `bti c; stp x29,x30,[sp,#-0x10]!; mov x29,sp; bl k60_usblog_panic_flush`，随后直接执行从
+  `k60_usblog_reset_to_fastboot+0x4c` 复制的原始 PSCI 序列（`mov w0,#9;
+  movk w0,#0x8400,lsl#16; mov x1/x2/x3,#0; smc #0`；失败自旋）。K60 启动日志已证明 PMIC
+  restart reason 在健康启动时被 prime 为 fastboot，所以 panic 时无需再调用会取
+  `IORecursiveLock` 的 `k60_prime_restart`。boot args 保持 `debug=0x14a`（去掉 DB_NMI）。
+  `usblog37`–`usblog42` 的 panic 均成功自动回到 fastboot；`usblog37` 日志 31,223 B，
+  `usblog42` 日志 46,772 B，均保存在本机 `work/device-logs/`（不入库）。
+- **usblog37（AMFI signature/exec hook 置空 + safe reset）**：签名/exec hook 置空后，真实
+  AMFI 的 `mpo_cred_label_update_execve`（ops 偏移 0x90）仍在 `cs_blob` 上设置
+  entitlements，访问已释放的 `cs_blob`，在 `_csblob_os_entitlements_set+0x48` 触发
+  kernel data abort（GZAlloc 报告 `cs_blob` use-after-free）；随后 safe reset 回 fastboot。
+- **usblog38（cred-label hook 置空）**：`process_signature` 仍因
+  `imgp->ip_mac_return != 0`（来自 `label_update_return`）向 PID 1 发 SIGKILL，触发
+  `unexpected SIGKILL of init ... namespace 9 code 0x8`（`OS_REASON_EXEC` /
+  `EXEC_EXIT_REASON_SECURITY_POLICY`）panic；safe reset 回 fastboot。
+- **usblog39（跳过 ip_mac_return kill 分支）**：把 `process_signature` 的
+  `0xb0fd944`（`cbz w26, 0xb0fda04`）改为无条件 `b 0xb0fda04`（脚本
+  `scripts/patch-ios27-exec-mac-bypass.py`）。随后 AMFI
+  `mpo_proc_check_launch_constraints`（ops 偏移 0x158）调用未解析 GOT `0x80c8298`，
+  panic `fileset: original component called an unmapped kernel function`；safe reset。
+- **usblog40（launch-constraints hook 置空）**：把 AMFI 的 launch-constraints hook 也
+  置空后，`/pong/init` 真正执行；日志出现 helper exec result=0、用户异常处理、open 系统
+  调用。open vnode authorization 进入 Sandbox，又调用未解析 GOT `0x83c2080`；safe reset。
+- **usblog41（Sandbox 导入 2/6）**：绑定 `0x83c2080` → `_lck_rw_lock_shared_to_exclusive`
+  （`0xab8aac0`，与 APFS 同一 reference `0xabd7148`）及 `0x83c24a8` → `_vnode_getfromfd`
+  （`0xae47500`，reference `0xadb0fbc`）。open 路径随后在 `0x83c1f98` 处调用未解析导入；
+  safe reset。
+- **usblog42（Sandbox 导入 5/6 + helper 进入 launchd.ios）**：绑定
+  `0x83c1f98` → `_extended_research_mode_state`（`0xb151568`）、`0x83c22e0` →
+  `_research_mode_state`（`0xb151508`）、`0x83c22e8` → `_restricted_execution_mode_state`
+  （`0xb1515d0`）；与 reference 0xb11ac54/0xb11ac10/0xb11acd8 的 source order 一致。
+  helper 随后执行 `Pong init: exec original 24A446 launchd` / `exec original /sbin/launchd.ios`，
+  dyld 开始缺页映射，日志出现大量被内核适配器处理的 `PONG_UA` 异常。进程在 mmap 路径调用
+  AMFI 的 C++ 包装方法 `0x9205d24`，经 GOT `0x80c8160` 调未解析函数；safe reset。
+- **usblog43（AMFI 导入补齐）**：`0x80c8160` 的 reference 是 `0xb0a3c60`，与原生
+  `_csfg_get_csblob`（`0xb0d57bc`）的 fileglob+offset 字段检查及
+  `ubc_cs_blob_get(vnode,-1,-1,offset)` 尾调用一致；已加入
+  `scripts/patch-ios27-amfi-imports.py`。第一次启动抓到 69,387 B，读取结束时 launchd.ios
+  仍在处理重复页异常，随后设备自动复位；最终 panic 在 `usblog43b` 长窗口（259,989 B）中确认（见下文）。
+  其余 4 个 Sandbox 未解析槽与 AMFI 剩余未解析槽仍待后续触发时一一识别。
+- **CI 修复（`ios27-check` 已绿）**：之前每次 push 都失败在第 6 步
+  `Compile unicorn hardware DTB`，但 dtc 本身成功；失败原因是 `sha256sum -c` 不匹配——
+  workflow 期望旧 DTS 树的 `c86af3ff…`（6331 B），而当前 `dts/unicorn.dts` + `dts/sm8475.dtsi`
+  用 dtc 1.6.1 与 Ubuntu 24.04 的 dtc 1.7.0 都产出 6554 B 的
+  `f05f191f0f522cb9c6c02be7032600f0391ab8f2c552e52d9a8f263f0bbcb1a6`；远端文件与本地逐字节
+  相同。已把 `.github/workflows/ios27-check.yml` 与 `scripts/prepare.sh` 的期望哈希更新为
+  `f05f191f…`，`scripts/wsl-kernel.py` 兼容旧树 `c86af3ff…`，并同步 README/docs/reproduce。
+  新 run **52809082172** 已 `success`。`python scripts/check.py`、`compileall`、`bash -n
+  scripts/prepare.sh` 均通过（本机 Python 缺 PyYAML，workflow YAML 未在本机解析，改动的
+  只有一行哈希）。
+
+### 2026-12-31 03:40 — ADT 内存契约、forceRWDataConst 与 dyld `__dyld_apis`
+
+- **usblog43b（长窗口确认 SIGBUS）**：`usblog43b` 抓到 259,989 B（端口关闭）。dyld(1) 在
+  `dyld cache mapped system-wide: customer, auth GOTs: unmapped` 后完成共享缓存映射；
+  `launchd.ios` 继续处理用户态页异常，最终
+  `pid 1 exited -- exit reason namespace 2 subcode 0xa, description none`
+  （namespace 2 = `OS_REASON_SIGNAL`，0xa = SIGBUS）。随后 coredump map size 421,983,698,944 B，
+  触发 `memorystatus: all vm-pageout-starvation victims exhausted @kern_memorystatus.c:4593` panic，
+  再由 panic-safe trampoline 自动回 fastboot；memorystatus panic 是 coredump 的次生问题。
+  最后几条 `PONG_UA` 的 far 落在 `dyld_shared_cache_arm64e.75.dylddata`（i=5，文件偏移
+  `0x8d51f60`，映射 `off=0x580c000`），PC 在 `.40`；后续分析确认 PC 对应
+  `libsystem_kernel.__libkernel_init`（镜像偏移 0xabdc/0xabf8），在读取 auth 指针时缺页失败。
+  这不是单纯内存耗尽（下文 usblog44 增大内存后仍同页失败）。
+- **ADT 内存契约修复（已上机验证）**：usblog26–45 使用的 ADT 的 `/chosen` 只有
+  `darwinboot-memory-size=0x12000000`，**没有** `darwinboot-memory-ranges` 与
+  `pong-allocatable-ram`。UEFI `DarwinBoot.c` 的 `ClaimPongRam()` 因缺少这两个属性直接返回，
+  内核 `pong_ram_init()` 也只取 boot_args 的 1 个 bank，因此日志长期是
+  `Pong RAM: 1 owned banks, 288 MiB managed before kernel reservations`。新增
+  `scripts/patch-ios27-adt-memory.py`：对现有 Apple ADT 做字节级往返校验，只在 `/chosen`
+  追加 1056 B 的全零 `darwinboot-memory-ranges` wire buffer（由 UEFI shim 填真实 bank）和
+  `pong-allocatable-ram`（`configs/pong-memory-sm8475.json` 的 14 个 allocatable bank，合计
+  11,513 MiB），保留原 root-matching、安全状态与所有其他属性。新 ADT 16,240 B，SHA-256
+  `f8f28fe6…`。`usblog44` 实测 `Pong RAM: 3 owned banks, 4864 MiB managed`、
+  `vm_page_bootstrap: 1202427 free pages`（原 49,993），memorystatus panic 消失。为什么
+  14 个候选 bank 只有 3 个被 UEFI `ClaimPongRam` 接管（4864 MiB，而非全 12 GiB）尚未查清，
+  属于后续优化。
+- **usblog44（内存修复后仍 SIGBUS）**：内核 `a89e3284…` + 新 ADT `f8f28fe6…`，镜像
+  `90c34a52…`；launchd.ios 最后仍在 `.75.dylddata` i=5 页读缺页失败，地址/PC 与 usblog43b
+  同相对位置（仅共享缓存 slide 改变）。该映射 flags=0x5（AUTH_DATA|CONST_DATA），usblog44
+  的 `maxprot=0x223`（含 `VM_PROT_TPRO`）、`prot=0x21`（READ|SLIDE）。说明失败是确定性的
+  共享缓存页问题，而非内存不足。
+- **usblog45（forceRWDataConst 越过第一处，当前最远进度）**：同一内核/ADT，只把 payload
+  `dyld_flags=0x8` 改为 `0x200008`（skipIgnition 0x8 + forceRWDataConst 0x200000），镜像
+  `c65ead99…`。dyld 的 `enableDataConst=false` 使 `.75` i=5 映射变成
+  `maxprot=0x23/prot=0x23`（RW、无 TPRO），`__libkernel_init` 的读缺页消失。但 PID 1 仍 SIGBUS：
+  dyld 加载基址 0x100e66000；`Loader::adjustFunctionVariantsInDyldCache` 的 block 对
+  `dyld_shared_cache_arm64e.25.dylddata` i=3（flags=0x44 CONST_DATA|CONST_TPRO_DATA；max/prot=0x63，
+  NOAUTH|SLIDE|READ|WRITE；页内容全零，slide page_starts 全 0xFFFF）先 `ldr [x19]`（读 fault）
+  后 `bl makeWriteable(); str x22,[x19]`（写 permission fault 已处理；设备 dyld 的
+  `makeWriteable()` 在 `enableDataConst=false` 时于 0x250b4 提前返回），随后 `dyld4::prepare`
+  通过 `findSectionContent("__TPRO_CONST","__dyld_apis")` 写 `libdyld` 的 8 字节 `__dyld_apis`
+  section（VA 0x1fd678030，PC 0x100e76b2c）时，同一页出现 translation fault 并 SIGBUS。
+  coredump 次生 panic 为 `pmap_enter(): over-unwire @pmap.c:6752`。该序列指向 Pong 共享区域
+  pager/COW 在同一页读→写权限升级后 PTE 失效的内核问题，而不是 dyld flags 或内存不足。
+- **usblog46（负结果，不要使用）**：试图用 copy-on-read 绕过同页第二次写，把 PONG_VM 映射
+  循环中 `vmkf_no_copy_on_read` 的置位指令（`0xfffffff00acfbfa4` 的
+  `movk x10,#0x8000,lsl#32`）改成 NOP（内核 `d74e0dfa…`、镜像 `094fbb49…`，仅改 4 字节）。
+  实测反而在最早的 `.75` AUTH_DATA 页首次读就 SIGBUS；清除 `no_copy_on_read` 不成立，当前
+  有效基线仍是 usblog43 内核 + ADT `f8f28fe6…` + `dyld_flags=0x200008`（usblog45）。
 
 ## 2026-12-30 — 云端预链接/payload、unicorn UEFI 与 v4 启动镜像
 

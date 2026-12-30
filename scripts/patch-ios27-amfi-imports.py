@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Bind eighteen AMFI-related imports identified from the original kernelcache.
+"""Bind nineteen AMFI-related imports identified from the original kernelcache.
 
 These APFS/AMFI __DATA_CONST slots still point at _unixnu_fileset_unmapped in
 the pinned prelink.  The mappings follow the original function's paired
@@ -60,6 +60,12 @@ descriptor match:
       original 0xb13ce5c calls the register/trust/associate helpers; this
       native build has CODE_SIGNING_MONITOR disabled, so the native
       implementation is the correct no-op for this kernel.
+  site 0x80c8160 -> _csfg_get_csblob 0xb0d57bc
+      original 0xb0a3c60 is the fileglob+offset getter that tail-calls
+      ubc_cs_blob_get(vnode, -1, -1, offset).  Native csfg_get_csblob has the
+      same field checks and tail call.  AMFI's C++ wrapper method 0x9205d24
+      calls this GOT slot during mpo_file_check_mmap; usblog42 reached it
+      through the launchd.ios/dyld mmap path.
 
 These are bring-up binary patches for the pinned preimage; they are static
 mappings and have not been exercised on the device.  Other AMFI targets and
@@ -93,6 +99,7 @@ IMPORTS = (
     (0xfffffff0080c8148, 0xfffffff00b171430, '_csblob_register_profile'),
     (0xfffffff0080c83c8, 0xfffffff00b1126e8, '_proc_getcdhash_with_length'),
     (0xfffffff0080c83d0, 0xfffffff00b112b7c, '_proc_getexecutablevnode'),
+    (0xfffffff0080c8160, 0xfffffff00b0d57bc, '_csfg_get_csblob'),
 )
 
 
