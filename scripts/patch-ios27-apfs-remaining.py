@@ -6,29 +6,29 @@ _unixnu_fileset_unmapped.  Each target was identified from the original Apple
 kernelcache by source order, the current native symbol table, and the callers
 of the corresponding APFS auth stub:
 
-  site 0x83d6128 -> _lck_rw_lock_shared_to_exclusive 0x72d2ac0
+  site 0x83d6128 -> _lck_rw_lock_shared_to_exclusive 0xab8aac0
       original 0xabd7148, between lck_rw_lock_shared_gen and
       lck_rw_lock_exclusive_to_shared; APFS auth stub 0xaa7c994 has 16 callers
       and passes a single lck_rw_t pointer.
-  site 0x83d60e8 -> _lck_rw_gate_destroy 0x72dcd1c
+  site 0x83d60e8 -> _lck_rw_gate_destroy 0xab94d1c
       original 0xabdd25c, between lck_rw_gate_alloc_init and gate_try_close;
       APFS stub 0xaa7c914 callers pass (lock, gate) and ignore the result.
-  site 0x83d67d8 -> _vnode_getfromfd 0x758f500
+  site 0x83d67d8 -> _vnode_getfromfd 0xae47500
       original 0xadb0fbc, a small wrapper that tail-calls the internal
       5-argument vnode-from-fd helper; APFS stub 0xaa7d6f4 has one caller,
       function 0xa9dd964, which passes (vfs_context, fd, &vnode).
-  site 0x83cc708 -> _fifo_select 0x75bbf18
+  site 0x83cc708 -> _fifo_select 0xae73f18
       original 0xade2bc4 calls _soo_select; native fifo_select calls
       _soo_select.
-  site 0x83cc6f8 -> _fifo_ioctl 0x75bbda0
+  site 0x83cc6f8 -> _fifo_ioctl 0xae73da0
       original 0xade2d68 calls _soo_ioctl; native fifo_ioctl calls
       _soo_ioctl.
   site 0x83d5948 -> IORegistryEntry::propertyHasValue(const char*, OSObject*)
-      0x7a5c538.  Original 0xb2c8fa0 is the third unpaired propertyHasValue
+      0xb314538.  Original 0xb2c8fa0 is the third unpaired propertyHasValue
       overload between propertyExists(char*) and propertyExists(OSSymbol*,
       plane); APFS stub 0xaa7b9d4 callers pass (entry, key, value).
   site 0x83d5a88 -> IORegistryEntry::propertyHasValue(const char*, OSObject*,
-      const IORegistryPlane*) 0x7a5c898.  Original 0xb2c92a0 is the third
+      const IORegistryPlane*) 0xb314898.  Original 0xb2c92a0 is the third
       unpaired overload after the propertyExists(..., plane) group; APFS stub
       0xaa7bc54 callers pass (entry, key, value, plane).
 
@@ -44,14 +44,14 @@ from pathlib import Path
 COLLECTION_BASE = 0xfffffff007004000
 STUB_TARGET = 0xfffffff00ab6e9e0
 IMPORTS = (
-    (0xfffffff0083d6128, 0xfffffff0072d2ac0, '_lck_rw_lock_shared_to_exclusive'),
-    (0xfffffff0083d60e8, 0xfffffff0072dcd1c, '_lck_rw_gate_destroy'),
-    (0xfffffff0083d67d8, 0xfffffff00758f500, '_vnode_getfromfd'),
-    (0xfffffff0083cc708, 0xfffffff0075bbf18, '_fifo_select'),
-    (0xfffffff0083cc6f8, 0xfffffff0075bbda0, '_fifo_ioctl'),
-    (0xfffffff0083d5948, 0xfffffff007a5c538,
+    (0xfffffff0083d6128, 0xfffffff00ab8aac0, '_lck_rw_lock_shared_to_exclusive'),
+    (0xfffffff0083d60e8, 0xfffffff00ab94d1c, '_lck_rw_gate_destroy'),
+    (0xfffffff0083d67d8, 0xfffffff00ae47500, '_vnode_getfromfd'),
+    (0xfffffff0083cc708, 0xfffffff00ae73f18, '_fifo_select'),
+    (0xfffffff0083cc6f8, 0xfffffff00ae73da0, '_fifo_ioctl'),
+    (0xfffffff0083d5948, 0xfffffff00b314538,
      'IORegistryEntry::propertyHasValue(const char*, OSObject*)'),
-    (0xfffffff0083d5a88, 0xfffffff007a5c898,
+    (0xfffffff0083d5a88, 0xfffffff00b314898,
      'IORegistryEntry::propertyHasValue(const char*, OSObject*, IORegistryPlane*)'),
 )
 

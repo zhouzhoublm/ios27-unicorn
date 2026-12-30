@@ -4,8 +4,8 @@
 IOStorageFamily's two __DATA_CONST slots sit in a table of IOService method
 pointers; both targets are the IORPC Invoke thunks for Start and Stop:
 
-  site 0x8319888 -> original 0xb2a7f90 -> IOService::Stop_Invoke 0x7a3deb4
-  site 0x8319890 -> original 0xb2a7e74 -> IOService::Start_Invoke 0x7a3ddb0
+  site 0x8319888 -> original 0xb2a7f90 -> IOService::Stop_Invoke 0xb2f5eb4
+  site 0x8319890 -> original 0xb2a7e74 -> IOService::Start_Invoke 0xb2f5db0
 
 The pair is identified by the inlined safeMetaCast sequence, the 0xe4fe method
 type encoding, and the reply descriptors: original 0xb2a7e74 loads the same
@@ -20,8 +20,8 @@ and 0xb2a2c80 sit between SHA512_Final and SHA1Final in the same order and
 with the same stack-probe/initialization sequence as native SHA1Init and
 SHA1Update:
 
-  site 0x7f960d8 -> original 0xb2a2b48 -> _SHA1Init   0x7a3811c
-  site 0x7f960e0 -> original 0xb2a2c80 -> _SHA1Update 0x7a38234
+  site 0x7f960d8 -> original 0xb2a2b48 -> _SHA1Init   0xb2f011c
+  site 0x7f960e0 -> original 0xb2a2c80 -> _SHA1Update 0xb2f0234
 
 These are bring-up binary patches for the pinned preimage, not a replacement
 for fixing XnuPrelink native-to-kext pairing.
@@ -35,10 +35,10 @@ from pathlib import Path
 COLLECTION_BASE = 0xfffffff007004000
 STUB_TARGET = 0xfffffff00ab6e9e0
 IMPORTS = (
-    (0xfffffff008319888, 0xfffffff007a3deb4, 'IOService::Stop_Invoke'),
-    (0xfffffff008319890, 0xfffffff007a3ddb0, 'IOService::Start_Invoke'),
-    (0xfffffff007f960d8, 0xfffffff007a3811c, '_SHA1Init'),
-    (0xfffffff007f960e0, 0xfffffff007a38234, '_SHA1Update'),
+    (0xfffffff008319888, 0xfffffff00b2f5eb4, 'IOService::Stop_Invoke'),
+    (0xfffffff008319890, 0xfffffff00b2f5db0, 'IOService::Start_Invoke'),
+    (0xfffffff007f960d8, 0xfffffff00b2f011c, '_SHA1Init'),
+    (0xfffffff007f960e0, 0xfffffff00b2f0234, '_SHA1Update'),
 )
 
 

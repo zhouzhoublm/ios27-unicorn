@@ -5,15 +5,13 @@
 当前只保留 iOS 27.0.1 / 24A446 基线；更早的 iPadOS 18 → iOS 27 过程记录见
 [progress-iphone-ios27.md](progress-iphone-ios27.md)（截至 2026-12-22）。
 
-> 最新（2026-12-30 晚）：已确认 `userdata` 中已有 24A446 根系统（OS/SystemOS 哈希匹配）；
-> 修复 NativeUfs 存储绑定、`PongUfsBlock` vtable 链并进入 APFS 后，APFS 的 13 个未解析
-> stub 已全部重绑（静态校验 4,676 个 APFS fixup，无槽仍指向 `_unixnu_fileset_unmapped`）；
-> IOStorageFamily 与 AppleEffaceableStorage 的 4 个存储/SHA1 stub、AMFI 的 15 个 stub 也已
-> 重绑。另发现 XNU 在无 `root-matching` 时默认只匹配 `Apple_HFS`；已在 payload ADT 的
-> `/chosen` 加入 APFS OS 卷 `root-matching`（`IOMedia` + `IOPropertyMatch.UUID=C3A4D926-…`），
-> 并保持 boot args 873 B / `debug=0x14a`。含 panic→USB flush→fastboot 复位路径的
-> `ios27-usblog30-256-font.img` 已排队，**尚未上机**；手机当前无 fastboot/ADB/COM，未写分区。
-> 详见下方最新段。
+> 最新（2026-12-30 深夜）：已确认 `userdata` 中已有 24A446 根系统（OS/SystemOS 哈希匹配）；
+> APFS 13 个、存储/SHA1 4 个、AMFI 18 个 stub 已按**预链接最终符号地址**重绑。此前
+> `usblog21–31` 的部分绑定误用了 native kernel 的 `0x7…` 地址，均已作废，不得再上机；最终
+> 候选从 `usblog32` 开始。已在 payload ADT 的 `/chosen` 加入 APFS OS 卷 `root-matching`
+> （`IOMedia` + `IOPropertyMatch.UUID=C3A4D926-…`），boot args 保持 873 B / `debug=0x14a`。
+> 含 panic→USB flush→fastboot 复位路径的 `ios27-usblog32-256-font.img` 已排队，**尚未上机**；
+> 手机当前无 fastboot/ADB/COM，未写分区。详见下方最新段。
 
 ## 2026-12-30 — 云端预链接/payload、unicorn UEFI 与 v4 启动镜像
 
@@ -253,30 +251,38 @@
   （`0xae7de24`）、`_ktriage_record`（`0xb0c4844`）。当时还剩 lck_rw/lck_rw_gate、
   fifo、IORegistryEntry property helper、vnode_getfromfd 等 7 个 stub；随后全部绑定。
 - **APFS 剩余 7 个 stub 全部绑定**：`scripts/patch-ios27-apfs-remaining.py` 新增：
-  `0x83d6128` → `lck_rw_lock_shared_to_exclusive`（`0x72d2ac0`）、`0x83d60e8` →
-  `lck_rw_gate_destroy`（`0x72dcd1c`）、`0x83d67d8` → `vnode_getfromfd`（`0x758f500`）、
-  `0x83cc708` → `fifo_select`（`0x75bbf18`）、`0x83cc6f8` → `fifo_ioctl`（`0x75bbda0`）、
-  `0x83d5948` → `IORegistryEntry::propertyHasValue(const char*, OSObject*)`（`0x7a5c538`）、
+  `0x83d6128` → `lck_rw_lock_shared_to_exclusive`（`0xab8aac0`）、`0x83d60e8` →
+  `lck_rw_gate_destroy`（`0xab94d1c`）、`0x83d67d8` → `vnode_getfromfd`（`0xae47500`）、
+  `0x83cc708` → `fifo_select`（`0xae73f18`）、`0x83cc6f8` → `fifo_ioctl`（`0xae73da0`）、
+  `0x83d5948` → `IORegistryEntry::propertyHasValue(const char*, OSObject*)`（`0xb314538`）、
   `0x83d5a88` → `propertyHasValue(const char*, OSObject*, const IORegistryPlane*)`
-  （`0x7a5c898`）。判断依据是 APFS `__auth_stubs` 中每个 GOT 槽对应的 stub 调用者参数，
+  （`0xb314898`）。判断依据是 APFS `__auth_stubs` 中每个 GOT 槽对应的 stub 调用者参数，
   以及原版函数邻居顺序；这仍是静态推断，不是运行结果。
-- **APFS 静态收尾**：对 `usblog21`/`usblog22` 重新解析 chained fixups 后，APFS 共 4,676 个
+- **APFS 静态收尾**：对修正后的 `usblog32` 重新解析 chained fixups 后，APFS 共 4,676 个
   fixup，仍指向 `_unixnu_fileset_unmapped` 的为 0，13 个已知绑定全部匹配。
 - **存储与 SHA1 stub 绑定**：`scripts/patch-ios27-storage-effaceable.py` 再重绑 4 个槽：
-  IOStorageFamily 的 `0x8319888` → `IOService::Stop_Invoke`（`0x7a3deb4`）、
-  `0x8319890` → `IOService::Start_Invoke`（`0x7a3ddb0`）；AppleEffaceableStorage 的
-  `0x7f960d8` → `_SHA1Init`（`0x7a3811c`）、`0x7f960e0` → `_SHA1Update`（`0x7a38234`）。
+  IOStorageFamily 的 `0x8319888` → `IOService::Stop_Invoke`（`0xb2f5eb4`）、
+  `0x8319890` → `IOService::Start_Invoke`（`0xb2f5db0`）；AppleEffaceableStorage 的
+  `0x7f960d8` → `_SHA1Init`（`0xb2f011c`）、`0x7f960e0` → `_SHA1Update`（`0xb2f0234`）。
   Start/Stop 用回复描述符逐字节确认：原版 `0xb2a7e74` 与 native Start 都加载
   `f293d6e6dd766fab0800000000000000`，原版 `0xb2a7f90` 与 native Stop 都加载
-  `a59f451c0415e7980800000000000000`。对 `usblog23` 的静态解析显示 IOStorageFamily 和
+  `a59f451c0415e7980800000000000000`。对 `usblog32` 的静态解析显示 IOStorageFamily 和
   AppleEffaceableStorage 的未解析槽均为 0。
 - **其他 kext 的剩余 stub（静态）**：基础预链接镜像仍有 153 个未解析槽；APFS 与上述两个
-  kext 修完后剩 136 个，其中 AMFI 再修 15 个后剩 121 个。分布：AMFI 20、IOHIDFamily 16、
+  kext 修完后剩 136 个，其中 AMFI 再修 18 个后剩 118 个。分布：AMFI 17、IOHIDFamily 16、
   AppleARMPlatform 11、IOGPUFamily 11、IOAVFamily 10、IOSurface 9、ApplePMGR 7、
   sandbox 6、AppleARMWatchdogTimer 5、AppleM2ScalerCSCDriver 4、IOMobileGraphicsFamily 4、
   Image4 4、CoreAnalyticsFamily 3、IOCryptoAcceleratorFamily 3、IODARTFamily 2、
   IOHDCPFamily 2、IOReportFamily 2、AppleImage4 1、AppleIISController 1。
   这些计数不代表它们都会在 root mount 前被调用。
+- **地址空间修正（重要）**：此前从 native kernel (`mach.development.pong`) 的符号表取了
+  `0x7…` 地址并直接写入预链接内核；但预链接镜像把 native 函数重定位到 `0xab…`/`0xb…`
+  最终地址。例如 native `csblob_get_entitlements` 的 `0x78b9008` 在预链接镜像中是字符串，
+  最终 `_csblob_get_entitlements` 是 `0xb171008`。早期 APFS commpage/5 个导入与 UFS
+  存储绑定使用的是最终地址，仍然有效；后续新增的 APFS 剩余 7、存储/SHA1 4、AMFI 15
+  曾误用 native 地址。三个补丁脚本现已全部改用预链接最终符号地址（从
+  `llvm-nm usblog32/kernel.macho` 核对，别名也已确认），**`usblog21–31` 均不得再上机**；
+  正确候选从 `usblog32` 开始。`usblog32` 的 35 个新绑定逐个确认指向最终可执行符号。
 - **根设备选择修复（静态发现）**：从 `usblog14` 的成功 USB 日志看到，NativeUfs 失败后内核
   打印 `Waiting on ... IOMedia ... Content=Apple_HFS` 并最终 `Failed to mount root device`。
   对照 XNU `IOKitBSDInit.cpp` 的 `IOFindBSDRoot`：没有 `root-matching`、`/chosen/boot-uuid`、
@@ -295,18 +301,19 @@
   注：`pong_adt_contract.audit_adt` 对修改前后的 ADT 都报既有的
   `Missing loader property: BNCH`（与本次修改无关）；新增 `root-matching` 已用仓库
   `parse_adt` + `plistlib` 单独验证为正确的 `IOMedia`/`UUID` 字典。
-- **AMFI 15 个高置信度绑定**：`scripts/patch-ios27-amfi-imports.py` 新增：trust cache
-  runtime UUID 检查 → `_check_trust_cache_runtime_for_uuid`（`0x789801c`）；`memchr`
-  → `_memchr`（`0x7552de0`）；6 个 csblob getter/setter → `_csblob_get_auxiliary_info`、
-  `_csblob_get_trust_level`、`_csblob_get_code_directory`、
-  `_csblob_os_entitlements_set/copy/get`；`_csblob_get_entitlements` 与
-  `_csblob_get_der_entitlements`；`_enable_developer_mode` / `_disable_developer_mode`。
-  另加 `_query_trust_cache_with_length`、`_query_trust_cache_for_rem_with_length`
-  （按 x3/x2 token 参数位置确认）与 `_csvnode_invalidate_flags`（按 vnode 锁和
-  UBC/zalloc 调用确认）。Start/Stop 与 developer-mode 查询结构、csblob 字段偏移和调用集
-  均已逐项核对。对 `usblog26` 的静态解析显示 AMFI 未解析槽从 35 降到 20，15 个绑定匹配。
-  其余 23 个 AMFI 目标中，`proc_getcdhash`、`csblob_register_profile` 等原版与 native
-  实现差异较大，暂未绑定。
+- **AMFI 18 个高置信度绑定（最终地址）**：`scripts/patch-ios27-amfi-imports.py` 绑定
+  trust cache runtime/query、`memchr`、csblob getter/setter、entitlements、
+  `csblob_register_profile`、developer-mode、csvnode flags、`proc_getcdhash_with_length`
+  与 `proc_getexecutablevnode`。关键最终地址：`_check_trust_cache_runtime_for_uuid`
+  `0xb15001c`、`_memchr` `0xae0ade0`、`_csblob_get_entitlements` `0xb171008`、
+  `_csblob_get_der_entitlements` `0xb17122c`、`_enable_developer_mode` `0xb1514d0`、
+  `_disable_developer_mode` `0xb1514dc`、`_csvnode_invalidate_flags` `0xb0d4580`、
+  `_proc_getcdhash_with_length` `0xb1126e8`、`_proc_getexecutablevnode` `0xb112b7c`、
+  `_csblob_register_profile` `0xb171430`。`csblob_register_profile` 在 native 关闭
+  CODE_SIGNING_MONITOR 的构建中返回 0；`0x80c83c8` 映射的是带 length 参数的
+  `proc_getcdhash_with_length`，不是 `proc_getcdhash`。对 `usblog32` 的静态解析显示
+  AMFI 未解析槽从 35 降到 17，18 个绑定均命中最终符号（3 个是同地址别名）。其余
+  17 个 AMFI 目标暂未绑定。
 - **Data raw APFS 兼容**：24A446 镜像的 OS/SystemOS/Data 都是 raw APFS（`NXSB` @32），
   但 `PongUfsBlock::start` 只对 `window.name == "OS"` 放行 raw APFS。新增
   `scripts/patch-ios27-raw-apfs-data.py` 把最终 `0xb45794c` 的 `cbnz w0` 改为 NOP，使
@@ -322,36 +329,23 @@
     fastboot 连接，判断又停在 APFS stub panic 且不自动复位；当前手机需要一次物理重启。
   - `usblog20`（+ 5 个 APFS 导入绑定，kernel `7d7c36e0…`，boot image `4ef75cca…`）已生成；
     因手机离线，尚未上机。
-  - `usblog21`（+ 剩余 7 个 APFS 绑定，kernel `71dfc24b…`，boot image `2ec0fdb4…`）已生成；
-    尚未上机。
-  - `usblog22`（+ panic 自动复位 trampoline + `debug=0x14a`，kernel `6e74a004…`、
-    payload `92e1f12f…`、boot image `222fb5d6…`）已生成并排入本机自动 fastboot 队列；
-    尚未上机。
-  - `usblog23`（+ IOStorageFamily 2 个与 AppleEffaceableStorage 2 个绑定，kernel
-    `b3cc2b3e…`、payload `d1755e02…`、boot image `5f24b434…`）已生成并排队，尚未上机。
-  - `usblog24`（+ AMFI 12 个绑定，kernel `af7752e1…`、payload `f23cb7f3…`、boot image
-    `66273afe…`）已生成；队列已切到它，尚未上机。
-  - `usblog25`（早期非 bypass：从 `usblog24` 恢复 `_pong_ufs_ready` 原始 8 字节，kernel
-    `66b24720…`、boot image `03c067fb…`）已生成；已被 `usblog27` 取代，未入队。
-  - `usblog26`（+ 另外 3 个 AMFI 绑定，kernel `f17928e7…`、payload `ab9cb1a4…`、boot image
-    `23dde7ee…`）已生成；曾为队列，已被 `usblog30` 取代。
-  - `usblog27`（从 `usblog26` 恢复 `_pong_ufs_ready` 原始 8 字节，kernel
-    `9b98436c…`、boot image `a8bd77ee…`）已生成；非 bypass 候选，已被 `usblog31` 取代。
-  - `usblog28`（早期 `rd=uuid` 参数方案；kernel 同 `usblog26` `f17928e7…`、payload
-    `0c36673c…`、boot image `c1451120…`）已生成；已由 ADT root-matching 方案取代。
-  - `usblog29`（早期非 bypass + `rd=uuid`；kernel 同 `usblog27` `9b98436c…`、payload
-    `4b69e30c…`、boot image `0ffd5c52…`）已生成；已由 `usblog31` 取代。
-  - `usblog30`（+ ADT `/chosen/root-matching`；kernel 同 `usblog26` `f17928e7…`、payload
-    `ce3918c6…`、boot image `b4c2cb39…`）已生成；当前队列为它，尚未上机。
-  - `usblog31`（非 bypass + ADT root-matching；kernel 同 `usblog27` `9b98436c…`、payload
-    `5c8548ab…`、boot image `826abcd8…`）已生成，保留为最终候选，**尚未入队**。
+  - `usblog21–31`：在 20 基础上加入 APFS 剩余/存储/AMFI/自动复位/ADT root-matching 的
+    中间构建，均未被真机启动；因其中新增绑定误用 native `0x7…` 地址（不是预链接最终
+    地址），**全部作废，不得上机**。其中 `usblog28/29` 的 `rd=uuid` 参数方案也已被 ADT
+    root-matching 取代。
+  - `usblog32`（修正后的诊断候选：正确最终地址，APFS 13/13、存储/SHA1 4/4、AMFI 18、
+    panic 自动复位、bypass、ADT root-matching、`debug=0x14a`；kernel `f2dc9b71…`、
+    payload `383b8e65…`、boot image `32923f31…`）已生成；当前队列为它，尚未上机。
+  - `usblog33`（修正后的非 bypass 候选：从 `usblog32` 恢复 `_pong_ufs_ready` 原始 8 字节；
+    kernel `41bdbcf…`、payload `5f4b3745…`、boot image `ae215fee…`）已生成，保留为最终
+    候选，**尚未入队**。
 - **panic 自动复位补丁（未上机验证）**：新增
   `scripts/patch-ios27-panic-autoreset.py`，把 `kdp_machine_reboot_type`（`0xab6dfe4`）
   入口 60 字节替换为 trampoline：`bti c; stp x29,x30,[sp,#-0x10]!; mov x29,sp;
   bl k60_usblog_panic_flush; b k60_usblog_reset_to_fastboot`；`k60_usblog_panic_flush`
   为 `0xae08124`，`k60_usblog_reset_to_fastboot` 为 `0xae093c8`。选这条路是因为
   `IOPlatformExpert::haltRestart` 用认证指针 `braa x16,x17`（x17=`0xba5`）调用
-  `PE_halt_restart`，直接写裸函数地址无法通过认证。`usblog22` 的 payload 内
+  `PE_halt_restart`，直接写裸函数地址无法通过认证。`usblog22` 起的 payload 内
   `unixnu.toml` 已把 `debug=0x14e` 改为 `debug=0x14a`：去掉 `DB_NMI`，使 arm64 上
   `panicDebugging` 为 FALSE，panic 路径才会调用被替换的 `kdp_machine_reboot_type`。
   该路径静态反汇编已核对，但**还没有任何真机证据**。
@@ -363,7 +357,7 @@
   含 `DB_NMI`，arm64 上把 `panicDebugging` 设为 TRUE，panic 路径直接跳过
   `kdp_machine_reboot_type` 复位；同时 `PE_halt_restart` 仍为 NULL（`PongBootCapture::start`
   未被驱动调用），所以 panic 后停在 panic 屏、不会自动回 fastboot。`usblog22` 的 trampoline
-  是针对这条路径的未验证补丁；`usblog30` 继续携带它，手机恢复连接后 runner 会 `fastboot
+  是针对这条路径的未验证补丁；`usblog32` 继续携带它，手机恢复连接后 runner 会 `fastboot
   boot` 当前队列镜像，但在此之前仍需一次物理重启。
 
 ## 2026-12-29 — 单基线合并与 kernel-macos 流程

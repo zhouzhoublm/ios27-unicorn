@@ -1,53 +1,65 @@
 #!/usr/bin/env python3
-"""Bind fifteen AMFI-related imports identified from the original kernelcache.
+"""Bind eighteen AMFI-related imports identified from the original kernelcache.
 
 These APFS/AMFI __DATA_CONST slots still point at _unixnu_fileset_unmapped in
 the pinned prelink.  The mappings follow the original function's paired
 neighbours, native symbol order, and in several cases an exact code or
 descriptor match:
 
-  site 0x80c8058 -> _check_trust_cache_runtime_for_uuid 0x789801c
+  site 0x80c8058 -> _check_trust_cache_runtime_for_uuid 0xb15001c
       only native function between trust_cache_runtime_init and
       unload_trust_cache; same 0x24/0x38 return-code checks.
-  site 0x80c8328 -> _memchr 0x7552de0
+  site 0x80c8328 -> _memchr 0xae0ade0
       original 0xad7157c is the only function between _strsep and _url_decode
       and is byte-for-byte equivalent to the native memchr loop.
-  site 0x80c80b8 -> _csblob_get_auxiliary_info 0x781c9e4
+  site 0x80c80b8 -> _csblob_get_auxiliary_info 0xb0d49e4
       simple ldr x0,[x0,#0xe8] getter; native loads the layout-shifted field
       0xb8.
-  site 0x80c8120 -> _csblob_get_trust_level 0x781c9f0
+  site 0x80c8120 -> _csblob_get_trust_level 0xb0d49f0
       original 0xb0a30b4 is the trust-level accessor between set_auxiliary_info
       and get_storage_addr; native returns -1 in this build.
-  site 0x80c80d0 -> _csblob_get_code_directory 0x781c9fc
+  site 0x80c80d0 -> _csblob_get_code_directory 0xb0d49fc
       simple ldr x0,[x0,#0xb0] getter; native loads field 0x80.
-  site 0x80c8140 -> _csblob_os_entitlements_set 0x781ca90
+  site 0x80c8140 -> _csblob_os_entitlements_set 0xb0d4a90
       original 0xb0a3158 retains x1 and stores it at csblob+0xd0.
-  site 0x80c8130 -> _csblob_os_entitlements_copy 0x781cb20
+  site 0x80c8130 -> _csblob_os_entitlements_copy 0xb0d4b20
       original 0xb0a31c4 returns a retained object from csblob+0xd0.
-  site 0x80c8138 -> _csblob_os_entitlements_get 0x781cba8
+  site 0x80c8138 -> _csblob_os_entitlements_get 0xb0d4ba8
       original 0xb0a323c returns the object from csblob+0xd0.
-  site 0x80c80e0 -> _csblob_get_entitlements 0x78b9008
+  site 0x80c80e0 -> _csblob_get_entitlements 0xb171008
       original 0xb13cae4 sits between csblob_find_blob_bytes and
       csblob_get_der_entitlements_unsafe; same bzero/memcmp/stack-check calls.
-  site 0x80c80d8 -> _csblob_get_der_entitlements 0x78b922c
+  site 0x80c80d8 -> _csblob_get_der_entitlements 0xb17122c
       original 0xb13ccb0 sits between csblob_get_der_entitlements_unsafe and
       ubc_info_init_internal; same bzero/memcmp/stack-check calls.
-  site 0x80c81c8 -> _enable_developer_mode 0x78994d0
+  site 0x80c81c8 -> _enable_developer_mode 0xb1514d0
       original 0xb11ab54 builds the developer-mode query with value 1 and calls
       the same helper as native enable (0x7899b10).
-  site 0x80c81c0 -> _disable_developer_mode 0x78994dc
+  site 0x80c81c0 -> _disable_developer_mode 0xb1514dc
       original 0xb11aba4 is the corresponding query with value 0.
-  site 0x80c8450 -> _query_trust_cache_with_length 0x7898870
+  site 0x80c8450 -> _query_trust_cache_with_length 0xb150870
       original 0xb11a1a0 takes (query_type, cdhash, length, token) and reads the
       token from x3; the paired 0xb11a258 takes the token from x2 (the no-length
       wrapper).  Native query_trust_cache_with_length takes the same four args.
-  site 0x80c8448 -> _query_trust_cache_for_rem_with_length 0x7898890
+  site 0x80c8448 -> _query_trust_cache_for_rem_with_length 0xb150890
       original 0xb11a314 takes (cdhash, length, rem_perms) and reads rem_perms
       from x2; 0xb11a394 is the corresponding two-argument wrapper.
-  site 0x80c81a0 -> _csvnode_invalidate_flags 0x781c580
+  site 0x80c81a0 -> _csvnode_invalidate_flags 0xb0d4580
       original 0xb0a2cc8 takes vnode locks and calls the UBC/cs-blob and
       zalloc_ro_mut helpers, matching native csvnode_invalidate_flags rather
       than the shorter csblob_invalidate_flags.
+  site 0x80c83c8 -> _proc_getcdhash_with_length 0xb1126e8
+      original 0xb0dea00 takes (proc, cdhash, length) and copies the hash after
+      checking capacity; native proc_getcdhash_with_length has the same
+      signature.  The adjacent original 0xb0deaf8 has no fixup site; its
+      pairing-map label does not affect any import.
+  site 0x80c83d0 -> _proc_getexecutablevnode 0xb112b7c
+      original 0xb0df0b0 sits immediately before the paired
+      proc_getexecutablevnode_noblock and matches the blocking accessor.
+  site 0x80c8148 -> _csblob_register_profile 0xb171430
+      original 0xb13ce5c calls the register/trust/associate helpers; this
+      native build has CODE_SIGNING_MONITOR disabled, so the native
+      implementation is the correct no-op for this kernel.
 
 These are bring-up binary patches for the pinned preimage; they are static
 mappings and have not been exercised on the device.  Other AMFI targets and
@@ -62,22 +74,25 @@ from pathlib import Path
 COLLECTION_BASE = 0xfffffff007004000
 STUB_TARGET = 0xfffffff00ab6e9e0
 IMPORTS = (
-    (0xfffffff0080c8058, 0xfffffff00789801c, '_check_trust_cache_runtime_for_uuid'),
-    (0xfffffff0080c8328, 0xfffffff007552de0, '_memchr'),
-    (0xfffffff0080c80b8, 0xfffffff00781c9e4, '_csblob_get_auxiliary_info'),
-    (0xfffffff0080c8120, 0xfffffff00781c9f0, '_csblob_get_trust_level'),
-    (0xfffffff0080c80d0, 0xfffffff00781c9fc, '_csblob_get_code_directory'),
-    (0xfffffff0080c8140, 0xfffffff00781ca90, '_csblob_os_entitlements_set'),
-    (0xfffffff0080c8130, 0xfffffff00781cb20, '_csblob_os_entitlements_copy'),
-    (0xfffffff0080c8138, 0xfffffff00781cba8, '_csblob_os_entitlements_get'),
-    (0xfffffff0080c80e0, 0xfffffff0078b9008, '_csblob_get_entitlements'),
-    (0xfffffff0080c80d8, 0xfffffff0078b922c, '_csblob_get_der_entitlements'),
-    (0xfffffff0080c81c8, 0xfffffff0078994d0, '_enable_developer_mode'),
-    (0xfffffff0080c81c0, 0xfffffff0078994dc, '_disable_developer_mode'),
-    (0xfffffff0080c8450, 0xfffffff007898870, '_query_trust_cache_with_length'),
-    (0xfffffff0080c8448, 0xfffffff007898890,
+    (0xfffffff0080c8058, 0xfffffff00b15001c, '_check_trust_cache_runtime_for_uuid'),
+    (0xfffffff0080c8328, 0xfffffff00ae0ade0, '_memchr'),
+    (0xfffffff0080c80b8, 0xfffffff00b0d49e4, '_csblob_get_auxiliary_info'),
+    (0xfffffff0080c8120, 0xfffffff00b0d49f0, '_csblob_get_trust_level'),
+    (0xfffffff0080c80d0, 0xfffffff00b0d49fc, '_csblob_get_code_directory'),
+    (0xfffffff0080c8140, 0xfffffff00b0d4a90, '_csblob_os_entitlements_set'),
+    (0xfffffff0080c8130, 0xfffffff00b0d4b20, '_csblob_os_entitlements_copy'),
+    (0xfffffff0080c8138, 0xfffffff00b0d4ba8, '_csblob_os_entitlements_get'),
+    (0xfffffff0080c80e0, 0xfffffff00b171008, '_csblob_get_entitlements'),
+    (0xfffffff0080c80d8, 0xfffffff00b17122c, '_csblob_get_der_entitlements'),
+    (0xfffffff0080c81c8, 0xfffffff00b1514d0, '_enable_developer_mode'),
+    (0xfffffff0080c81c0, 0xfffffff00b1514dc, '_disable_developer_mode'),
+    (0xfffffff0080c8450, 0xfffffff00b150870, '_query_trust_cache_with_length'),
+    (0xfffffff0080c8448, 0xfffffff00b150890,
      '_query_trust_cache_for_rem_with_length'),
-    (0xfffffff0080c81a0, 0xfffffff00781c580, '_csvnode_invalidate_flags'),
+    (0xfffffff0080c81a0, 0xfffffff00b0d4580, '_csvnode_invalidate_flags'),
+    (0xfffffff0080c8148, 0xfffffff00b171430, '_csblob_register_profile'),
+    (0xfffffff0080c83c8, 0xfffffff00b1126e8, '_proc_getcdhash_with_length'),
+    (0xfffffff0080c83d0, 0xfffffff00b112b7c, '_proc_getexecutablevnode'),
 )
 
 
