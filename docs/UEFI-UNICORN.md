@@ -134,6 +134,12 @@ payload 字节一致，并确认 payload 中有 kernel/ADT 标记。
   unresolved closure references、427 个 stubs、`missing` 分布在多个 kext），属于
   bring-up candidate。panic 先于 `k60_usblog_start()` 的 USB CDC 枚举，因此没有
   USB CDC 日志；手机会停在 panic 画面，需要手动重启回 fastboot；没有写任何分区。
+- 用 cloud native kernel 和 LTO reference 在本地仅保留 `com.apple.kec.corecrypto`
+  重跑 prelink：`mapping_complete=true`、0 unresolved、5 stubs，仍复现同一
+  `OSMetaClass::postModLoad` panic（同一 pc 与无效指针）；未 prelink 的 native
+  镜像配 256 字节 seed 则停在绿色画面。由此排除了“额外 root 或未闭合 closure”作为
+  唯一原因，问题指向 prelink 工具的 C++/OSMetaClass 数据重定位或原生内核自身的
+  C++ 初始化。
 
 ## 安全边界
 

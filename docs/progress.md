@@ -74,6 +74,15 @@
   `0xfffffff00f96cbc0` 落在已加载静态段外，预链接 closure 还有 25 个未解析引用
   （`missing`）和 427 个桩函数，`loadable=false`。panic 发生在 USB logger 启动之前，
   所以仍没有 USB CDC 日志。
+- 2026-12-30 根集合对照：用同一云端 native kernel 和 LTO reference 在本地重新
+  prelink，仅保留 `com.apple.kec.corecrypto` 为 root；报告
+  `mapping_complete=true`、0 个 unresolved closure references、5 个 stubbed functions，
+  生成 93,290,496 B candidate。上机后仍是**同一个 pc/同一 backtrace 的
+  `OSMetaClass::postModLoad` panic**（无效指针仍为 `0xfffffff00f96cbb0`）。另用云端
+  native kernel（未 prelink）配 256 字节 seed 的镜像仍停在绿色画面。因此当前 panic
+  不是“额外 root 造成”或“缺 corecrypto 归档”，更指向 XNU/Pong 树与这个
+  XnuPrelink 版本之间的 C++/OSMetaClass 数据重定位或原生内核自身 C++ 初始化问题；
+  USB 日志继续被这个 panic 阻断。
 - 尚未完成：解决 `OSMetaClass::postModLoad` 的预链接数据/闭包故障，直到 `k60_usblog=2`
   的 CDC 能枚举并采集日志；也可尝试在 kext 初始化前提供另一条日志通道。参考
   `K60KeypadDeviceLib` 的音量上键仍是 PMIC PPID `0x18d`，与 unicorn 实测 TLMM GPIO6
