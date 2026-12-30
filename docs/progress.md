@@ -6,7 +6,8 @@
 [progress-iphone-ios27.md](progress-iphone-ios27.md)（截至 2026-12-22）。
 
 > 最新（2026-12-30）：USB CDC-ACM 已枚举并取得 21,153 B 内核日志；下一阻塞是
-> NativeUfs 的 `IOBlockStorageDevice` metaclass 检查与 root mount。详见下方最新段。
+> NativeUfs 的 `IOBlockStorageDevice` metaclass 检查与 root mount。当前没有可用的
+> 24A446 根镜像，设备也不在 ADB/fastboot 中；未执行分区写入。详见下方最新两段。
 
 ## 2026-12-30 — 云端预链接/payload、unicorn UEFI 与 v4 启动镜像
 
@@ -188,6 +189,30 @@
   `37c6647d…`，内嵌内核 `4ac37d2c…`。USB 日志采集阶段目标达成；下一阶段修 NativeUfs 的
   `IOBlockStorageDevice` metaclass / IOStorageFamily 启动顺序，再验证 UFS IOMedia 与
   root mount。所有上机仍仅 `fastboot boot`，未写分区；原始日志与生成物不入库。
+
+### 2026-12-30 — 根系统与恢复环境核对（未写入任何分区）
+
+- 直接阻塞仍是上节的 NativeUfs `IOBlockStorageDevice` metaclass / IOStorageFamily
+  启动顺序：UFS transport 未发布 IOMedia，BSD 等不到根 IOMedia。当前 `usblog14`
+  payload 也确实只有内核 + payload、没有根系统；但仅补根镜像不会消除这个 panic。
+- 本机没有 `unixnu` 分区（与 K60 不同）：`userdata=sda36`，`iosroot=sda64` 是独立的
+  3 GiB 空分区。`install-ios27-ufs.py` 与 `prepare-ios27-ufs-layout.py` 仍是旧 22H374 /
+  `sda13` / `userdata` 配方，不能原样用于当前 `sda36` 几何。
+- 本机 Windows 与 WSL 搜索没有找到 `userdata-ios27.img`（历史记录中曾为
+  27,433,893,888 B、22H374）、TWRP/OrangeFox 镜像，或 IPSW/OS.dmg/SystemOS.dmg 等根系统
+  素材；`C:\12s-ios` 目前只有 token。旧镜像已缺失且属于旧基线和旧布局，不能当作
+  24A446 根系统使用。
+- 参考仓库的路径不能直接照搬：`lwhhz/UniXNU-mondrian` 的 K60 依赖设备 `boot` 分区里
+  已有的 TWRP、recovery ADB root 和 32 GiB `unixnu` + SHNGROOT/APFS；
+  `ios-unicorn-main` 的 iOS 16 unicorn 使用 `userdata` 上的 non-journaled HFS+，并记录
+  该设备 `fastboot boot` 拒绝 OrangeFox、无可用 recovery boot。两者都不是当前
+  iOS 27 / 24A446 的安装器。
+- 本阶段未执行 `fastboot reboot recovery`、`fastboot flash`、`erase` 或 `dd`；
+  `fastboot devices` 与 `adb devices` 均为空。2026-12-29 的只读采集曾在 recovery +
+  adb root 下完成，说明设备当时已有可用的自定义 recovery，但需重新连接后验证当前是否
+  仍是同一恢复环境。继续安装需要：可用的自定义 recovery（root ADB）、匹配 24A446 与
+  当前几何的根系统镜像、明确的写入目标（`userdata` 或 `iosroot`），以及备份和授权；
+  在此之前不写 `userdata`/`iosroot`/`boot`。
 
 ## 2026-12-29 — 单基线合并与 kernel-macos 流程
 
