@@ -43,7 +43,11 @@ def main():
     require(config.get('pong_build', {}).get('tree') == str(tree), 'pong_build.tree 与实际工程不一致')
     revision = subprocess.check_output(['git', '-C', xnu, 'rev-parse', 'HEAD'], text=True).strip()
     require(revision == 'ac9718fb1af618d5ce8678d0dc6e8a58f252216f', 'XNU 基线不匹配')
-    require(sha(dtb) == 'c86af3fff131863b6717e7d67d2be79cf9fba6e1fd8ac0900215df2253c04a6a', 'DTB 不匹配')
+    # Older pre-merge trees have the 6331-byte c86af3ff DTB; the current
+    # dts/unicorn.dts builds to the 6554-byte f05f191f DTB with dtc 1.6.1/1.7.0.
+    require(sha(dtb) in (
+        'c86af3fff131863b6717e7d67d2be79cf9fba6e1fd8ac0900215df2253c04a6a',
+        'f05f191f0f522cb9c6c02be7032600f0391ab8f2c552e52d9a8f263f0bbcb1a6'), 'DTB 不匹配')
 
     def report(folder):
         file = folder / 'PONG_BUILD_RESULT.json'

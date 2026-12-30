@@ -20,7 +20,7 @@
 | --- | --- | --- |
 | 机型/硬件 | ✅ 真机只读采集 | `getprop`、live FDT、`/proc/iomem`、`/proc/meminfo`、sysfs 分区 |
 | iOS 27 配置 | ✅ 可离线校验 | iOS 27.0.1 / 24A446，iPhone17,1 / D93AP 输入，xnu `12377.121.6` |
-| 板级 DTS | ✅ 已本地重编 | `dtc 1.6.1` 编译 `dts/unicorn.dts` 得 6331 B；SHA-256 `c86af3fff131863b6717e7d67d2be79cf9fba6e1fd8ac0900215df2253c04a6a` 与参考一致，`scripts/prepare.sh` 本地通过 |
+| 板级 DTS | ✅ 当前 DTS 可复现 | `dtc 1.6.1` 与 `1.7.0` 编译当前 `dts/unicorn.dts` 均得 6554 B；SHA-256 `f05f191f0f522cb9c6c02be7032600f0391ab8f2c552e52d9a8f263f0bbcb1a6`（CI 与启动镜像使用）；更早 DTS 树的 6331 B / `c86af3ff…` 仍被 `scripts/wsl-kernel.py` 兼容接受 |
 | 内核构建 | ✅ lc13 增量构建成功 | 开发树不在本仓库；`manifests/lc13.json` 仅保存 181 个变更文件指纹 |
 | 真机启动 | ⚠ lc12 到 launchd 后 PID 1 退出 | namespace 7 / subcode 1；lc13 用于定位 `kern.hostname` EPERM，尚无结果 |
 | 触摸 FocalTech FTS | ⛔ 未实现 | DTS 节点 `disabled`；现有代码是 Goodix，不可当成本机触摸 |

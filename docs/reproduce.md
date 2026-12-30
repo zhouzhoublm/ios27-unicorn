@@ -26,10 +26,11 @@ bash scripts/prepare.sh
 - `board.toml`、`feeds.toml`；
 - 两个 iOS 27 defconfig 与 OS profile 快照。
 
-参考 SHA-256 为
-`c86af3fff131863b6717e7d67d2be79cf9fba6e1fd8ac0900215df2253c04a6a`。
-原 `ios27-unicorn` 用 dtc 1.7.0 记录该值；本合并已在 Windows/Git Bash 用
-**dtc 1.6.1** 重编并得到同一摘要（6331 字节），`scripts/prepare.sh` 端到端通过。
+当前 `dts/unicorn.dts` 的参考 SHA-256 为
+`f05f191f0f522cb9c6c02be7032600f0391ab8f2c552e52d9a8f263f0bbcb1a6`。
+dtc **1.6.1** 与 Ubuntu 24.04 的 **1.7.0** 都产出 6554 字节的同一摘要；
+CI（`ios27-check`）和当前启动镜像都使用这个 DTB。更早的 `ios27-unicorn` 树上曾记录
+6331 字节的 `c86af3ff…`，那是旧 DTS 树的值，`scripts/wsl-kernel.py` 同时兼容旧树。
 若不一致，先比较 dtc 版本与 DTS，
 不要直接替换参考值。**`unicorn_ios27_ci_defconfig` 只供编译验证，不能代替本地配置或
 最终 `.config`；卷 UUID 必须来自当前生成的卷布局。**

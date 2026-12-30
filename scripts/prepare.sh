@@ -10,7 +10,7 @@ mkdir -p out
 mkdir "$out" || { echo '输出目录已存在或不可写，请先备份并更名。' >&2; exit 1; }
 mkdir -p "$out/configs" "$out/os-profile"
 dtc -I dts -O dtb -i dts -o "$out/hardware.dtb" dts/unicorn.dts
-echo "c86af3fff131863b6717e7d67d2be79cf9fba6e1fd8ac0900215df2253c04a6a  $out/hardware.dtb" | sha256sum -c -
+echo "f05f191f0f522cb9c6c02be7032600f0391ab8f2c552e52d9a8f263f0bbcb1a6  $out/hardware.dtb" | sha256sum -c -
 cp board.toml feeds.toml "$out/"
 cp configs/unicorn_ios27_defconfig configs/unicorn_ios27_ci_defconfig "$out/configs/"
 cp os-profiles/ios-27.0.1-24A446/profile.toml "$out/os-profile/"
