@@ -237,6 +237,13 @@
   userdata**；旧脚本中的 22H374 注释和 `ipados18` 路径是遗留文案。对四个原始 part 的流式
   搜索还找到 `libpong-ui18.dylib`（20 处）与 `PongAdrenoMetal`（35 处）字符串，确认镜像
   包含 Pong 24A446 userland/Metal 组件。
+- **OS APFS 卷内容核对（fsapfsinfo）**：从四个 parts 提取 OS 窗口（10,236,198,912 B，
+  SHA-256 前缀 `b2c2a7e7…`）后，用 `fsapfsinfo` 读取到容器只有 1 个卷：
+  Identifier `c3a4d926-411e-4365-9855-1b66a5ce0263`、Name `Rave24A446.D93OS`；该
+  Identifier 与 ADT `/chosen/root-matching` 使用的 UUID 完全一致。卷内路径也已核对：
+  `/pong/init` 存在（71,392 B、`-rwxr-xr-x`、创建于 2026-12-19）、
+  `/pong/libpong-ui18.dylib`（174,960 B）与 `/sbin/launchd.ios`（639,216 B）均存在。
+  这确认 24A446 根镜像的 Pong userland/init helper 完整，不是缺失 init 的旧镜像。
 - **设备上已有根系统**：TWRP 只读核对 `/dev/block/by-name/userdata` → `/dev/block/sda36`，
   4K LBA `3013120..60945402`（237,290,631,168 B）。首 4 KiB 的 SHA-256 为 `0458cca1…`；
   设备侧 OS 窗口 SHA-256 `b2c2a7e7…`、SystemOS `530885c0…` 与 SHNGROOT 头完全一致。
