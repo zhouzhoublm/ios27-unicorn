@@ -1,0 +1,19 @@
+--- a/libkern/amfi/amfi.c
++++ b/libkern/amfi/amfi.c
+@@ -18,7 +18,15 @@
+ amfi_interface_register(const amfi_t *mfi)
+ {
+ 	if (amfi) {
+-		panic("AppleMobileFileIntegrity interface already set");
++		/*
++		 * K60 iOS 27 reference (0576-k60-amfi-keep-first.patch):
++		 * amfi_get_out_of_my_way=1 registers the miniamfi stand-in first,
++		 * then the real AppleMobileFileIntegrity kext arrives. Keep the
++		 * first table instead of panicking; the IOKit service is published
++		 * independently of who won this race.
++		 */
++		printf("AMFI: interface already registered; keeping the first table\n");
++		return;
+ 	}
+ 	if (mfi->TrustCache.version >= AMFI_DARWIN26_TRUST_CACHE_VERSION) {
+ 		const size_t split = __builtin_offsetof(amfi_t, OSEntitlements);

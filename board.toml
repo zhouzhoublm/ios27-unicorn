@@ -129,6 +129,12 @@ ENABLE_SECUREBOOT = "0"
   SHIP_MODE = "FALSE"
   BUILDID_STRING = "UniXNU-Unicorn"
 
+# Device-level ADT override. The OS profile carries the Apple identity/product
+# tables; this board-specific cell is required by iOS 27 AMFI on the 12S Pro
+# bring-up path. K60 carries the same value in its ios-27.0.1-24A446 profile.
+[adt.chosen.u32]
+amfi-only-platform-code = 1
+
 [payload]
 title = "Unicorn iPhone iOS 27.0.1"
 volume = "UNIXNU"

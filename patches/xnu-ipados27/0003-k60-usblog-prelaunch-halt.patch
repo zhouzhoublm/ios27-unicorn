@@ -1,0 +1,76 @@
+--- a/bsd/dev/k60_usblog.c
++++ b/bsd/dev/k60_usblog.c
+@@ -753,6 +753,7 @@
+ #define GSNPSID         0xc120
+ #define GCTL            0xc110
+ #define GUSB2PHYCFG     0xc200
++#define GUSB3PIPECTL    0xc2c0
+ #define GEVNTADRLO      0xc400
+ #define GEVNTADRHI      0xc404
+ #define GEVNTSIZ        0xc408
+@@ -770,6 +771,7 @@
+ #define GCTL_DSBLCLKGTNG        (1u << 0)
+ #define GUSB2PHYCFG_SUSPHY      (1u << 6)
+ #define GUSB2PHYCFG_ENBLSLPM    (1u << 8)
++#define GUSB3PIPECTL_SUSPHY     (1u << 17)
+ 
+ /*
+  * Qualcomm wrapper registers ("QSCRATCH", core base + 0xf8800). The
+@@ -787,6 +789,7 @@
+ 
+ #define DCTL_RUN_STOP   (1u << 31)
+ #define DCTL_CSFTRST    (1u << 30)
++#define DCTL_KEEP_CONNECT (1u << 19)
+ #define DSTS_DEVCTRLHLT (1u << 22)
+ 
+ #define DEPCMD_SETEPCONFIG      1
+@@ -1579,16 +1582,45 @@
+ 		ud_worker_exit();
+ 	}
+ 
+-	/* C2: quiesce the controller before the first SMMU write. */
+-	dwc_wr(DCTL, dwc_rd(DCTL) & ~DCTL_RUN_STOP);
++	/*
++	 * C2: quiesce the controller before the first SMMU write.
++	 * Ported from K60 reference 0589-k60-usblog-coherency-and-halt.patch:
++	 * un-suspend HS/SS PHYs, mask device events, clear RUN_STOP and
++	 * KEEP_CONNECT, and drain GEVNTCOUNT while waiting for DEVCTRLHLT.
++	 * If ABL/fastboot left an active SuperSpeed transfer blocking halt,
++	 * fall back to a device controller soft reset (DCTL.CSFTRST).
++	 */
++	dwc_wr(GUSB2PHYCFG, dwc_rd(GUSB2PHYCFG) & ~(GUSB2PHYCFG_SUSPHY | GUSB2PHYCFG_ENBLSLPM));
++	dwc_wr(GUSB3PIPECTL, dwc_rd(GUSB3PIPECTL) & ~GUSB3PIPECTL_SUSPHY);
++	dwc_wr(DEVTEN, 0);
++	dwc_wr(DCTL, dwc_rd(DCTL) & ~(DCTL_RUN_STOP | DCTL_KEEP_CONNECT));
+ 	int i;
+ 	for (i = 0; i < 250 && !(dwc_rd(DSTS) & DSTS_DEVCTRLHLT); i++) {
++		uint32_t evc = dwc_rd(GEVNTCOUNT) & 0xfffc;
++		if (evc) {
++			dwc_wr(GEVNTCOUNT, evc);
++		}
+ 		delay(1000);
+ 	}
+ 	if (!(dwc_rd(DSTS) & DSTS_DEVCTRLHLT)) {
+-		printf("K60 USBLOG: controller did not halt after %d ms (DSTS 0x%08x); gadget not started\n",
++		printf("K60 USBLOG: halt timeout %d ms (DSTS 0x%08x DCTL 0x%08x DALEPENA 0x%08x GEVNT 0x%08x); forcing CSFTRST\n",
++		    i, dwc_rd(DSTS), dwc_rd(DCTL), dwc_rd(DALEPENA), dwc_rd(GEVNTCOUNT));
++		dwc_wr(DALEPENA, 0);
++		dwc_wr(DCTL, DCTL_CSFTRST);
++		for (i = 0; i < 500 && (dwc_rd(DCTL) & DCTL_CSFTRST); i++) {
++			delay(1000);
++		}
++		uint32_t evc = dwc_rd(GEVNTCOUNT) & 0xfffc;
++		if (evc) {
++			dwc_wr(GEVNTCOUNT, evc);
++		}
++		if ((dwc_rd(DCTL) & DCTL_CSFTRST) || !(dwc_rd(DSTS) & DSTS_DEVCTRLHLT)) {
++			printf("K60 USBLOG: controller still not halted after CSFTRST (%d ms, DSTS 0x%08x DCTL 0x%08x); gadget not started\n",
++			    i, dwc_rd(DSTS), dwc_rd(DCTL));
++			ud_worker_exit();
++		}
++		printf("K60 USBLOG: pre-SMMU CSFTRST halted controller in %d ms (DSTS 0x%08x)\n",
+ 		    i, dwc_rd(DSTS));
+-		ud_worker_exit();
+ 	}
+ 	dwc_wr(DEVTEN, 0);
+ 	dwc_wr(DALEPENA, 0);
