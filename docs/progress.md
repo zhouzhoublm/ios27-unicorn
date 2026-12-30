@@ -310,10 +310,12 @@
     `b3cc2b3e…`、payload `d1755e02…`、boot image `5f24b434…`）已生成并排队，尚未上机。
   - `usblog24`（+ AMFI 12 个绑定，kernel `af7752e1…`、payload `f23cb7f3…`、boot image
     `66273afe…`）已生成；队列已切到它，尚未上机。
-  - `usblog25`（非 bypass：从 `usblog24` 恢复 `_pong_ufs_ready` 原始 8 字节，kernel
-    `66b24720…`、boot image `03c067fb…`）已生成，保留为最终候选，**尚未入队**。
+  - `usblog25`（早期非 bypass：从 `usblog24` 恢复 `_pong_ufs_ready` 原始 8 字节，kernel
+    `66b24720…`、boot image `03c067fb…`）已生成；已被 `usblog27` 取代，未入队。
   - `usblog26`（+ 另外 3 个 AMFI 绑定，kernel `f17928e7…`、payload `ab9cb1a4…`、boot image
     `23dde7ee…`）已生成；当前队列为它，尚未上机。
+  - `usblog27`（最新非 bypass：从 `usblog26` 恢复 `_pong_ufs_ready` 原始 8 字节，kernel
+    `9b98436c…`、boot image `a8bd77ee…`）已生成，保留为最终候选，**尚未入队**。
 - **panic 自动复位补丁（未上机验证）**：新增
   `scripts/patch-ios27-panic-autoreset.py`，把 `kdp_machine_reboot_type`（`0xab6dfe4`）
   入口 60 字节替换为 trampoline：`bti c; stp x29,x30,[sp,#-0x10]!; mov x29,sp;
