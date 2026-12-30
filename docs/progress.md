@@ -7,8 +7,9 @@
 
 > 最新（2026-12-30 晚）：已确认 `userdata` 中已有 24A446 根系统（OS/SystemOS 哈希匹配）；
 > 修复 NativeUfs 存储绑定、`PongUfsBlock` vtable 链并进入 APFS 后，APFS 的 13 个未解析
-> stub 已全部重绑（静态校验 4,676 个 APFS fixup，无槽仍指向 `_unixnu_fileset_unmapped`）。
-> 含 panic→USB flush→fastboot 复位路径的 `ios27-usblog22-256-font.img` 已排队，**尚未上机**；
+> stub 已全部重绑（静态校验 4,676 个 APFS fixup，无槽仍指向 `_unixnu_fileset_unmapped`）；
+> IOStorageFamily 与 AppleEffaceableStorage 的 4 个存储/SHA1 stub 也已重绑。含 panic→
+> USB flush→fastboot 复位路径的 `ios27-usblog23-256-font.img` 已排队，**尚未上机**；
 > 手机当前无 fastboot/ADB/COM，未写分区。详见下方最新段。
 
 ## 2026-12-30 — 云端预链接/payload、unicorn UEFI 与 v4 启动镜像
@@ -258,13 +259,21 @@
   以及原版函数邻居顺序；这仍是静态推断，不是运行结果。
 - **APFS 静态收尾**：对 `usblog21`/`usblog22` 重新解析 chained fixups 后，APFS 共 4,676 个
   fixup，仍指向 `_unixnu_fileset_unmapped` 的为 0，13 个已知绑定全部匹配。
-- **其他 kext 的剩余 stub（静态）**：基础预链接镜像仍有 153 个未解析槽；APFS 修完后剩
-  140 个，分布在这些 kext：AMFI 35、IOHIDFamily 16、AppleARMPlatform 11、IOGPUFamily 11、
-  IOAVFamily 10、IOSurface 9、ApplePMGR 7、sandbox 6、AppleARMWatchdogTimer 5、
-  AppleM2ScalerCSCDriver 4、IOMobileGraphicsFamily 4、Image4 4、CoreAnalyticsFamily 3、
-  IOCryptoAcceleratorFamily 3、IOStorageFamily 2、IODARTFamily 2、IOHDCPFamily 2、
-  AppleEffaceableStorage 2、IOReportFamily 2、AppleImage4 1、AppleIISController 1。
-  这些计数不含已经修完的 APFS，也不代表它们都会在 root mount 前被调用。
+- **存储与 SHA1 stub 绑定**：`scripts/patch-ios27-storage-effaceable.py` 再重绑 4 个槽：
+  IOStorageFamily 的 `0x8319888` → `IOService::Stop_Invoke`（`0x7a3deb4`）、
+  `0x8319890` → `IOService::Start_Invoke`（`0x7a3ddb0`）；AppleEffaceableStorage 的
+  `0x7f960d8` → `_SHA1Init`（`0x7a3811c`）、`0x7f960e0` → `_SHA1Update`（`0x7a38234`）。
+  Start/Stop 用回复描述符逐字节确认：原版 `0xb2a7e74` 与 native Start 都加载
+  `f293d6e6dd766fab0800000000000000`，原版 `0xb2a7f90` 与 native Stop 都加载
+  `a59f451c0415e7980800000000000000`。对 `usblog23` 的静态解析显示 IOStorageFamily 和
+  AppleEffaceableStorage 的未解析槽均为 0。
+- **其他 kext 的剩余 stub（静态）**：基础预链接镜像仍有 153 个未解析槽；APFS 与上述两个
+  kext 修完后剩 136 个，分布在这些 kext：AMFI 35、IOHIDFamily 16、AppleARMPlatform 11、
+  IOGPUFamily 11、IOAVFamily 10、IOSurface 9、ApplePMGR 7、sandbox 6、
+  AppleARMWatchdogTimer 5、AppleM2ScalerCSCDriver 4、IOMobileGraphicsFamily 4、
+  Image4 4、CoreAnalyticsFamily 3、IOCryptoAcceleratorFamily 3、IODARTFamily 2、
+  IOHDCPFamily 2、IOReportFamily 2、AppleImage4 1、AppleIISController 1。
+  这些计数不代表它们都会在 root mount 前被调用。
 - **Data raw APFS 兼容**：24A446 镜像的 OS/SystemOS/Data 都是 raw APFS（`NXSB` @32），
   但 `PongUfsBlock::start` 只对 `window.name == "OS"` 放行 raw APFS。新增
   `scripts/patch-ios27-raw-apfs-data.py` 把最终 `0xb45794c` 的 `cbnz w0` 改为 NOP，使
@@ -285,6 +294,8 @@
   - `usblog22`（+ panic 自动复位 trampoline + `debug=0x14a`，kernel `6e74a004…`、
     payload `92e1f12f…`、boot image `222fb5d6…`）已生成并排入本机自动 fastboot 队列；
     尚未上机。
+  - `usblog23`（+ IOStorageFamily 2 个与 AppleEffaceableStorage 2 个绑定，kernel
+    `b3cc2b3e…`、payload `d1755e02…`、boot image `5f24b434…`）已生成并排队，尚未上机。
 - **panic 自动复位补丁（未上机验证）**：新增
   `scripts/patch-ios27-panic-autoreset.py`，把 `kdp_machine_reboot_type`（`0xab6dfe4`）
   入口 60 字节替换为 trampoline：`bti c; stp x29,x30,[sp,#-0x10]!; mov x29,sp;
