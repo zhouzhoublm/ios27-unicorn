@@ -14,12 +14,15 @@
 > `>maxDepth @OSMetaClass.cpp:1118`。同时，panic 自动复位 trampoline 调用的
 > `k60_prime_restart` 在 panic 上下文取 `IORecursiveLock`，触发嵌套 panic。`usblog34`
 > 已把 `applyToInstances` 的 maxDepth 固定为 64、恢复原始 `kdp_machine_reboot_type`，
-> payload 改回 `debug=0x14e` 以保留 panic 屏。**`usblog34` 真机已通过
-> `IOSecureBSDRoot` 并进入 `bsd_init` 的 `devfs_kernel_mount`**；新 panic 为 APFS 查找路径
-> 的 `Gate used is invalid @locks.c:2409`。根因是预链接把 APFS GOT `0x83d60e0` 的
-> 两参数导入错配到单参数 `_gate_close`（`0xab95068`）；`usblog35` 已改绑到
-> `_lck_rw_gate_close`（`0xab95008`，boot image SHA-256 `f0bc4251…`）并排队，等待手机
-> 再次回到 fastboot。**整机启动/launchd 尚未验证，未写分区。**
+> payload 改回 `debug=0x14e` 以保留 panic 屏。`usblog34` 通过 `IOSecureBSDRoot` 后在 APFS
+> 查找路径因 gate_close 错配 panic；`usblog35` 改绑 `_lck_rw_gate_close` 后于 00:58
+> 取得 30,333 字节 USB 日志：**APFS OS/SystemOS/Data 全部挂载成功（SystemOS union PASS、
+> Data rw），PID 1 已加载 `/pong/init`**；但真实 AMFI kext 以 `adhoc signed` /
+> `unsuitable CT policy 0` 拒绝 helper，随后在 OSEntitlements 清理 panic。`usblog36` 已把
+> AMFI ops 表的 `mpo_vnode_check_signature`（0x980）和 `mpo_vnode_check_exec`（0x810）
+> 两个 MAC hook 置空（保留 miniamfi），等待手动上机。**launchd/SpringBoard 尚未验证。**
+> 主机只做 `fastboot boot`；本轮内核以 `pong_ufs_readwrite=1` 挂载 Data rw，可能有 APFS
+> 写入。24h runner/USB 捕获已按要求停止，后续改为手动单次启动与读日志。
 
 ## 2026-12-30 — 云端预链接/payload、unicorn UEFI 与 v4 启动镜像
 
@@ -382,7 +385,17 @@
   - `usblog35`（诊断候选：在 `usblog34` 基础上把 APFS GOT `0x83d60e0` 从单参数
     `_gate_close` 改绑到两参数 `_lck_rw_gate_close`；kernel `5886be87…`、payload
     `980f6edb…`、boot image `f0bc4251…`、ADT `82c1f0f2…`，boot args 仍为 873 B /
-    `debug=0x14e`）已生成并排队（`attempts=1`），**尚未上机**。
+    `debug=0x14e`）已于 00:58 上机（`attempts=1`），取得 **30,333 字节 USB 日志**
+    （`work/device-logs/usblog-20261231-005854-792.log`，不入库）。日志显示 OS APFS
+    挂载成功（`Got boot device = …/Rave24A446.D93OS@1`、`BSD root: disk3s1`）、
+    SystemOS 挂载成功（`PONG DEVELOPMENT: APFS SystemOS union PASS`）、Data 以 rw 挂载到
+    `/private/var`；随后 `Pong init: loading helper /pong/init`，被 AMFI 拒绝并 panic。
+    **这是当前到达的最远启动阶段。**
+  - `usblog36`（诊断候选：在 `usblog35` 基础上把 AMFI MAC ops 表 `0x80c33e8` 的
+    `mpo_vnode_check_signature`（0x980）与 `mpo_vnode_check_exec`（0x810）两个运行时
+    PAC 指针 store 改成 NOP，使这两个 hook 保持 NULL；kernel `2a19a3fa…`、payload
+    `0f56c2a3…`、boot image `47b2cce5…`、ADT `82c1f0f2…`，boot args 仍为 873 B /
+    `debug=0x14e`）已生成，**等待手动上机**。
 - **usblog32 根挂载成功与 `IOSecureBSDRoot` maxDepth 分析（真机）**：用户提供的 panic
   反汇编栈为 `IOSecureBSDRoot+0x50 → waitForMatchingServiceWithToken+0x2d0 →
   copyExistingServices+0x14c → OSMetaClass::applyToInstancesOfClassName+0xc4 →
@@ -418,6 +431,28 @@
   （参考 `0xabdd740`，`mov x0,x1`）→ `_lck_rw_gate_open` `0xab95194`。仓库新增
   `scripts/patch-ios27-apfs-gate-close.py`；根因属于 XnuPrelink 的 reference→native
   pairing 错误，其他引用 `0xabdd624` 的消费者可能受同样影响，后续需审计。
+- **usblog35 到达 PID 1 与真实 AMFI 拒绝 `/pong/init`（真机 + 静态）**：USB 日志中
+  SystemOS union PASS 后 `PONG APFS: Data mount PASS path=/private/var dev=/dev/disk4s1
+  rw=1 bytes=8589934592`，接着 `Pong init: loading helper /pong/init`，然后依次出现：
+  `unable to query trust cache: invalid query type: 3`、
+  `AMFI: '/pong/init' is adhoc signed.`、
+  `AMFI: '/pong/init': unsuitable CT policy 0 for this platform/device, rejecting signature.`、
+  `AMFI: code signature validation failed.`、`validation of code signature failed through
+  MACF policy: 1`、`check_signature[pid: 1]: error = 1`，最后
+  `panic(cpu 0 caller 0xfffffff00922b6a0): "AMFI: attempted to free OSEntitlements without
+  invalidation" @OSEntitlements.cpp:299`，回栈为 `cs_blob_cleanup+0xcc →
+  ubc_cs_blob_add+0x924 → load_code_signature+0x3a4 → parse_machfile+0x924`。
+  `usblog34` 的 keep-first 补丁只保留了 miniamfi 的 **AMFI interface**，真实
+  AppleMobileFileIntegrity kext 的 **MAC policy hooks** 仍然注册并执行；这是本次拒绝的
+  根因。静态分析定位到 AMFI 运行时构造的 `mac_policy_ops` 表位于 `0x80c33e8`：
+  `mpo_vnode_check_signature` 位于偏移 `0x980`，函数为 `0x9210954`，由
+  `0x920fbcc-0x920fbdc` 用 `pacia` 后 `str x16,[x8,#0x980]` 写入；
+  `mpo_vnode_check_exec` 位于偏移 `0x810`，函数为 `0x92130e0`，由
+  `0x920fc80-0x920fc90` 写入。两个槽在原始镜像中为 0；XNU `MAC_CHECK` 会跳过值为 NULL
+  的 hook。`usblog36` 通过 NOP 这两个 store 使两个 AMFI hook 保持 NULL，同时保留
+  miniamfi 开发接口和 AMFI 其他表项；仓库脚本为
+  `scripts/patch-ios27-amfi-hooks.py`。这是启动 bring-up 的安全策略绕过，不是生产修复；
+  若后续仍被其他 AMFI hook/launch constraint 拒绝，需要继续定位。
 - **panic 自动复位补丁（真机已证明不安全，usblog34 已撤销）**：新增
   `scripts/patch-ios27-panic-autoreset.py`，把 `kdp_machine_reboot_type`（`0xab6dfe4`）
   入口 60 字节替换为 trampoline：`bti c; stp x29,x30,[sp,#-0x10]!; mov x29,sp;
@@ -432,18 +467,15 @@
   `Attempt to take mutex ... with preemption disabled @lock_mtx.c:184`，然后又递归进入
   panic。`usblog34` 已把 `kdp_machine_reboot_type` 的 60 字节恢复为原始实现，并改回
   `debug=0x14e`；在找到 panic-safe 的复位实现前不再启用该 trampoline。
-- **自动测试与复位说明**：本机已常驻 USB 日志捕获（自动重连、每次枚举生成独立日志）和
-  fastboot 队列 runner（读取 `auto-boot-job.json`，手机在 fastboot 时执行 `fastboot boot`；
-  ADB recovery 时可执行 `adb reboot bootloader`）。本机 runner 已支持：存在待启动 boot
-  任务且 ADB 处于 recovery 时自动先 `adb reboot bootloader`；任务可选 `attempts`，在
-  panic 自动复位回 fastboot 后按剩余次数重试。`usblog19/usblog20` 的 `debug=0x14e`
-  含 `DB_NMI`，arm64 上把 `panicDebugging` 设为 TRUE，panic 路径直接跳过
-  `kdp_machine_reboot_type` 复位；同时 `PE_halt_restart` 仍为 NULL（`PongBootCapture::start`
-  未被驱动调用），所以 panic 后停在 panic 屏、不会自动回 fastboot。`usblog22` 的 trampoline
-  是针对这条路径的未验证补丁；`usblog32` 的真机结果证明它会在 panic 上下文触发嵌套
-  panic。`usblog34` 已恢复原始 `kdp_machine_reboot_type` 并改回 `debug=0x14e`，因此
-  panic 后会停在屏幕，需物理重启；当前队列为 `usblog35`（`usblog34` 已消耗），手机回到 fastboot 后 runner
-  会自动 `fastboot boot`。
+- **自动测试与复位说明**：此前曾运行 24h USB 日志捕获（自动重连、每次枚举生成独立日志）
+  和 fastboot 队列 runner（读取 `auto-boot-job.json`，在 fastboot 时执行 `fastboot boot`，
+  ADB recovery 时先 `adb reboot bootloader`，并按 `attempts` 重试）。用户要求改为直接 USB
+  读取后，这两组常驻进程已于 2026-12-31 01:00 左右停止，后续不再自动等待/轮询。历史行为：
+  `usblog19/usblog20` 的 `debug=0x14e` 含 `DB_NMI`，panic 后会停在屏幕；`usblog22` 的
+  自动复位 trampoline 在 `usblog32` 上触发嵌套 panic；`usblog34` 已恢复原始
+  `kdp_machine_reboot_type` 并改回 `debug=0x14e`。`usblog35` 由 runner 启动并成功抓到
+  30KB USB 日志；`usblog36` 将改为手动单次 `fastboot boot` 与限时 COM4 读取，不再启动
+  常驻任务。
 
 ## 2026-12-29 — 单基线合并与 kernel-macos 流程
 
