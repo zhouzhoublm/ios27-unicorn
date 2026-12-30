@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Bind twelve AMFI-related imports identified from the original kernelcache.
+"""Bind fifteen AMFI-related imports identified from the original kernelcache.
 
 These APFS/AMFI __DATA_CONST slots still point at _unixnu_fileset_unmapped in
 the pinned prelink.  The mappings follow the original function's paired
@@ -37,6 +37,17 @@ descriptor match:
       the same helper as native enable (0x7899b10).
   site 0x80c81c0 -> _disable_developer_mode 0x78994dc
       original 0xb11aba4 is the corresponding query with value 0.
+  site 0x80c8450 -> _query_trust_cache_with_length 0x7898870
+      original 0xb11a1a0 takes (query_type, cdhash, length, token) and reads the
+      token from x3; the paired 0xb11a258 takes the token from x2 (the no-length
+      wrapper).  Native query_trust_cache_with_length takes the same four args.
+  site 0x80c8448 -> _query_trust_cache_for_rem_with_length 0x7898890
+      original 0xb11a314 takes (cdhash, length, rem_perms) and reads rem_perms
+      from x2; 0xb11a394 is the corresponding two-argument wrapper.
+  site 0x80c81a0 -> _csvnode_invalidate_flags 0x781c580
+      original 0xb0a2cc8 takes vnode locks and calls the UBC/cs-blob and
+      zalloc_ro_mut helpers, matching native csvnode_invalidate_flags rather
+      than the shorter csblob_invalidate_flags.
 
 These are bring-up binary patches for the pinned preimage; they are static
 mappings and have not been exercised on the device.  Other AMFI targets and
@@ -63,6 +74,10 @@ IMPORTS = (
     (0xfffffff0080c80d8, 0xfffffff0078b922c, '_csblob_get_der_entitlements'),
     (0xfffffff0080c81c8, 0xfffffff0078994d0, '_enable_developer_mode'),
     (0xfffffff0080c81c0, 0xfffffff0078994dc, '_disable_developer_mode'),
+    (0xfffffff0080c8450, 0xfffffff007898870, '_query_trust_cache_with_length'),
+    (0xfffffff0080c8448, 0xfffffff007898890,
+     '_query_trust_cache_for_rem_with_length'),
+    (0xfffffff0080c81a0, 0xfffffff00781c580, '_csvnode_invalidate_flags'),
 )
 
 

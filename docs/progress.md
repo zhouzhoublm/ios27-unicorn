@@ -8,8 +8,8 @@
 > 最新（2026-12-30 晚）：已确认 `userdata` 中已有 24A446 根系统（OS/SystemOS 哈希匹配）；
 > 修复 NativeUfs 存储绑定、`PongUfsBlock` vtable 链并进入 APFS 后，APFS 的 13 个未解析
 > stub 已全部重绑（静态校验 4,676 个 APFS fixup，无槽仍指向 `_unixnu_fileset_unmapped`）；
-> IOStorageFamily 与 AppleEffaceableStorage 的 4 个存储/SHA1 stub、AMFI 的 12 个 stub 也已
-> 重绑。含 panic→USB flush→fastboot 复位路径的 `ios27-usblog24-256-font.img` 已排队，
+> IOStorageFamily 与 AppleEffaceableStorage 的 4 个存储/SHA1 stub、AMFI 的 15 个 stub 也已
+> 重绑。含 panic→USB flush→fastboot 复位路径的 `ios27-usblog26-256-font.img` 已排队，
 > **尚未上机**；手机当前无 fastboot/ADB/COM，未写分区。详见下方最新段。
 
 ## 2026-12-30 — 云端预链接/payload、unicorn UEFI 与 v4 启动镜像
@@ -268,20 +268,22 @@
   `a59f451c0415e7980800000000000000`。对 `usblog23` 的静态解析显示 IOStorageFamily 和
   AppleEffaceableStorage 的未解析槽均为 0。
 - **其他 kext 的剩余 stub（静态）**：基础预链接镜像仍有 153 个未解析槽；APFS 与上述两个
-  kext 修完后剩 136 个，其中 AMFI 再修 12 个后剩 124 个。分布：AMFI 23、IOHIDFamily 16、
+  kext 修完后剩 136 个，其中 AMFI 再修 15 个后剩 121 个。分布：AMFI 20、IOHIDFamily 16、
   AppleARMPlatform 11、IOGPUFamily 11、IOAVFamily 10、IOSurface 9、ApplePMGR 7、
   sandbox 6、AppleARMWatchdogTimer 5、AppleM2ScalerCSCDriver 4、IOMobileGraphicsFamily 4、
   Image4 4、CoreAnalyticsFamily 3、IOCryptoAcceleratorFamily 3、IODARTFamily 2、
   IOHDCPFamily 2、IOReportFamily 2、AppleImage4 1、AppleIISController 1。
   这些计数不代表它们都会在 root mount 前被调用。
-- **AMFI 12 个高置信度绑定**：`scripts/patch-ios27-amfi-imports.py` 新增：trust cache
+- **AMFI 15 个高置信度绑定**：`scripts/patch-ios27-amfi-imports.py` 新增：trust cache
   runtime UUID 检查 → `_check_trust_cache_runtime_for_uuid`（`0x789801c`）；`memchr`
   → `_memchr`（`0x7552de0`）；6 个 csblob getter/setter → `_csblob_get_auxiliary_info`、
   `_csblob_get_trust_level`、`_csblob_get_code_directory`、
   `_csblob_os_entitlements_set/copy/get`；`_csblob_get_entitlements` 与
   `_csblob_get_der_entitlements`；`_enable_developer_mode` / `_disable_developer_mode`。
-  Start/Stop 与 developer-mode 查询结构、csblob 字段偏移和调用集均已逐项核对。对
-  `usblog24` 的静态解析显示 AMFI 未解析槽从 35 降到 23，12 个绑定全部匹配。
+  另加 `_query_trust_cache_with_length`、`_query_trust_cache_for_rem_with_length`
+  （按 x3/x2 token 参数位置确认）与 `_csvnode_invalidate_flags`（按 vnode 锁和
+  UBC/zalloc 调用确认）。Start/Stop 与 developer-mode 查询结构、csblob 字段偏移和调用集
+  均已逐项核对。对 `usblog26` 的静态解析显示 AMFI 未解析槽从 35 降到 20，15 个绑定匹配。
   其余 23 个 AMFI 目标中，`proc_getcdhash`、`csblob_register_profile` 等原版与 native
   实现差异较大，暂未绑定。
 - **Data raw APFS 兼容**：24A446 镜像的 OS/SystemOS/Data 都是 raw APFS（`NXSB` @32），
@@ -308,6 +310,10 @@
     `b3cc2b3e…`、payload `d1755e02…`、boot image `5f24b434…`）已生成并排队，尚未上机。
   - `usblog24`（+ AMFI 12 个绑定，kernel `af7752e1…`、payload `f23cb7f3…`、boot image
     `66273afe…`）已生成；队列已切到它，尚未上机。
+  - `usblog25`（非 bypass：从 `usblog24` 恢复 `_pong_ufs_ready` 原始 8 字节，kernel
+    `66b24720…`、boot image `03c067fb…`）已生成，保留为最终候选，**尚未入队**。
+  - `usblog26`（+ 另外 3 个 AMFI 绑定，kernel `f17928e7…`、payload `ab9cb1a4…`、boot image
+    `23dde7ee…`）已生成；当前队列为它，尚未上机。
 - **panic 自动复位补丁（未上机验证）**：新增
   `scripts/patch-ios27-panic-autoreset.py`，把 `kdp_machine_reboot_type`（`0xab6dfe4`）
   入口 60 字节替换为 trampoline：`bti c; stp x29,x30,[sp,#-0x10]!; mov x29,sp;
