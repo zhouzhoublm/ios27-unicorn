@@ -282,7 +282,9 @@
   存储绑定使用的是最终地址，仍然有效；后续新增的 APFS 剩余 7、存储/SHA1 4、AMFI 15
   曾误用 native 地址。三个补丁脚本现已全部改用预链接最终符号地址（从
   `llvm-nm usblog32/kernel.macho` 核对，别名也已确认），**`usblog21–31` 均不得再上机**；
-  正确候选从 `usblog32` 开始。`usblog32` 的 35 个新绑定逐个确认指向最终可执行符号。
+  正确候选从 `usblog32` 开始。`usblog32` 的 35 个新绑定逐个确认指向最终可执行符号
+  （其中 3 个符号为同地址别名：`IOService::resources`/`getResourceService`、
+  `_sha1_init`/`_SHA1Init`、`_sha1_loop`/`_SHA1Update`）。
 - **根设备选择修复（静态发现）**：从 `usblog14` 的成功 USB 日志看到，NativeUfs 失败后内核
   打印 `Waiting on ... IOMedia ... Content=Apple_HFS` 并最终 `Failed to mount root device`。
   对照 XNU `IOKitBSDInit.cpp` 的 `IOFindBSDRoot`：没有 `root-matching`、`/chosen/boot-uuid`、
@@ -312,8 +314,7 @@
   `_csblob_register_profile` `0xb171430`。`csblob_register_profile` 在 native 关闭
   CODE_SIGNING_MONITOR 的构建中返回 0；`0x80c83c8` 映射的是带 length 参数的
   `proc_getcdhash_with_length`，不是 `proc_getcdhash`。对 `usblog32` 的静态解析显示
-  AMFI 未解析槽从 35 降到 17，18 个绑定均命中最终符号（3 个是同地址别名）。其余
-  17 个 AMFI 目标暂未绑定。
+  AMFI 未解析槽从 35 降到 17，18 个绑定均命中最终符号。其余 17 个 AMFI 目标暂未绑定。
 - **Data raw APFS 兼容**：24A446 镜像的 OS/SystemOS/Data 都是 raw APFS（`NXSB` @32），
   但 `PongUfsBlock::start` 只对 `window.name == "OS"` 放行 raw APFS。新增
   `scripts/patch-ios27-raw-apfs-data.py` 把最终 `0xb45794c` 的 `cbnz w0` 改为 NOP，使
