@@ -5,11 +5,11 @@
 当前只保留 iOS 27.0.1 / 24A446 基线；更早的 iPadOS 18 → iOS 27 过程记录见
 [progress-iphone-ios27.md](progress-iphone-ios27.md)（截至 2026-12-22）。
 
-> 最新（2026-12-30 晚）：已从旧 CI artifact 恢复并核对 `userdata` 中已有的 24A446 根系统
-> （OS/SystemOS 哈希匹配）；修复 NativeUfs 存储绑定、`PongUfsBlock` vtable 链和 APFS
-> `__get_commpage_priv_address` 等导入后进入 APFS。当前 APFS stub 仍在推进，手机在 panic
-> 后无 fastboot/ADB/COM，需一次物理重启；`ios27-usblog20-256-font.img` 已排队。未写分区。
-> 详见下方最新段。
+> 最新（2026-12-30 晚）：已确认 `userdata` 中已有 24A446 根系统（OS/SystemOS 哈希匹配）；
+> 修复 NativeUfs 存储绑定、`PongUfsBlock` vtable 链并进入 APFS 后，APFS 的 13 个未解析
+> stub 已全部重绑（静态校验 4,676 个 APFS fixup，无槽仍指向 `_unixnu_fileset_unmapped`）。
+> 含 panic→USB flush→fastboot 复位路径的 `ios27-usblog22-256-font.img` 已排队，**尚未上机**；
+> 手机当前无 fastboot/ADB/COM，未写分区。详见下方最新段。
 
 ## 2026-12-30 — 云端预链接/payload、unicorn UEFI 与 v4 启动镜像
 
@@ -246,8 +246,25 @@
   `0x83d5ac0` 重绑到 `0xadaf268`。`scripts/patch-ios27-apfs-imports.py` 追加绑定
   `IOService::getResourceService`（`0xb3213d4`）、`_vfs_getnewfsid`（`0xae37c74`）、
   `_vfs_context_iopolicy_unassigned_0x8000`（`0xae64a2c`）、`_decmpfs_cnode_free`
-  （`0xae7de24`）、`_ktriage_record`（`0xb0c4844`）。APFS 仍有 lck_rw/lck_rw_gate、
-  fifo、IORegistryEntry property helper、graft_secureboot 等 stub 未绑定。
+  （`0xae7de24`）、`_ktriage_record`（`0xb0c4844`）。当时还剩 lck_rw/lck_rw_gate、
+  fifo、IORegistryEntry property helper、vnode_getfromfd 等 7 个 stub；随后全部绑定。
+- **APFS 剩余 7 个 stub 全部绑定**：`scripts/patch-ios27-apfs-remaining.py` 新增：
+  `0x83d6128` → `lck_rw_lock_shared_to_exclusive`（`0x72d2ac0`）、`0x83d60e8` →
+  `lck_rw_gate_destroy`（`0x72dcd1c`）、`0x83d67d8` → `vnode_getfromfd`（`0x758f500`）、
+  `0x83cc708` → `fifo_select`（`0x75bbf18`）、`0x83cc6f8` → `fifo_ioctl`（`0x75bbda0`）、
+  `0x83d5948` → `IORegistryEntry::propertyHasValue(const char*, OSObject*)`（`0x7a5c538`）、
+  `0x83d5a88` → `propertyHasValue(const char*, OSObject*, const IORegistryPlane*)`
+  （`0x7a5c898`）。判断依据是 APFS `__auth_stubs` 中每个 GOT 槽对应的 stub 调用者参数，
+  以及原版函数邻居顺序；这仍是静态推断，不是运行结果。
+- **APFS 静态收尾**：对 `usblog21`/`usblog22` 重新解析 chained fixups 后，APFS 共 4,676 个
+  fixup，仍指向 `_unixnu_fileset_unmapped` 的为 0，13 个已知绑定全部匹配。
+- **其他 kext 的剩余 stub（静态）**：基础预链接镜像仍有 153 个未解析槽；APFS 修完后剩
+  140 个，分布在这些 kext：AMFI 35、IOHIDFamily 16、AppleARMPlatform 11、IOGPUFamily 11、
+  IOAVFamily 10、IOSurface 9、ApplePMGR 7、sandbox 6、AppleARMWatchdogTimer 5、
+  AppleM2ScalerCSCDriver 4、IOMobileGraphicsFamily 4、Image4 4、CoreAnalyticsFamily 3、
+  IOCryptoAcceleratorFamily 3、IOStorageFamily 2、IODARTFamily 2、IOHDCPFamily 2、
+  AppleEffaceableStorage 2、IOReportFamily 2、AppleImage4 1、AppleIISController 1。
+  这些计数不含已经修完的 APFS，也不代表它们都会在 root mount 前被调用。
 - **Data raw APFS 兼容**：24A446 镜像的 OS/SystemOS/Data 都是 raw APFS（`NXSB` @32），
   但 `PongUfsBlock::start` 只对 `window.name == "OS"` 放行 raw APFS。新增
   `scripts/patch-ios27-raw-apfs-data.py` 把最终 `0xb45794c` 的 `cbnz w0` 改为 NOP，使
@@ -261,15 +278,31 @@
     APFS GOT `0x83d5ac0` → `_unixnu_fileset_unmapped`。
   - `usblog19`（+ commpage getter 绑定）：上机后超过 10 分钟没有 USBSER/COM、ADB 或
     fastboot 连接，判断又停在 APFS stub panic 且不自动复位；当前手机需要一次物理重启。
-  - `usblog20`（+ 5 个 APFS 导入绑定，kernel `7d7c36e0…`，boot image `4ef75cca…`）已生成
-    并排入本机自动 fastboot 队列；手机恢复连接后 runner 会自动 `fastboot boot`。
+  - `usblog20`（+ 5 个 APFS 导入绑定，kernel `7d7c36e0…`，boot image `4ef75cca…`）已生成；
+    因手机离线，尚未上机。
+  - `usblog21`（+ 剩余 7 个 APFS 绑定，kernel `71dfc24b…`，boot image `2ec0fdb4…`）已生成；
+    尚未上机。
+  - `usblog22`（+ panic 自动复位 trampoline + `debug=0x14a`，kernel `6e74a004…`、
+    payload `92e1f12f…`、boot image `222fb5d6…`）已生成并排入本机自动 fastboot 队列；
+    尚未上机。
+- **panic 自动复位补丁（未上机验证）**：新增
+  `scripts/patch-ios27-panic-autoreset.py`，把 `kdp_machine_reboot_type`（`0xab6dfe4`）
+  入口 60 字节替换为 trampoline：`bti c; stp x29,x30,[sp,#-0x10]!; mov x29,sp;
+  bl k60_usblog_panic_flush; b k60_usblog_reset_to_fastboot`；`k60_usblog_panic_flush`
+  为 `0xae08124`，`k60_usblog_reset_to_fastboot` 为 `0xae093c8`。选这条路是因为
+  `IOPlatformExpert::haltRestart` 用认证指针 `braa x16,x17`（x17=`0xba5`）调用
+  `PE_halt_restart`，直接写裸函数地址无法通过认证。`usblog22` 的 payload 内
+  `unixnu.toml` 已把 `debug=0x14e` 改为 `debug=0x14a`：去掉 `DB_NMI`，使 arm64 上
+  `panicDebugging` 为 FALSE，panic 路径才会调用被替换的 `kdp_machine_reboot_type`。
+  该路径静态反汇编已核对，但**还没有任何真机证据**。
 - **自动测试与复位说明**：本机已常驻 USB 日志捕获（自动重连、每次枚举生成独立日志）和
   fastboot 队列 runner（读取 `auto-boot-job.json`，手机在 fastboot 时执行 `fastboot boot`；
-  ADB recovery 时可执行 `adb reboot bootloader`）。当前 `debug=0x14e` 含 `DB_NMI`，arm64 上
-  会把 `panicDebugging` 设为 TRUE，panic 路径跳过 `kdp_machine_reboot_type` 自动复位；
-  且当前构建的 `PE_halt_restart` 未见可用赋值（`PongBootCapture::start` 未被驱动调用），
-  `pong_panic_reset_hook` 只是 USB log flush。因此 panic 后不会自动回 fastboot，需要
-  物理重启；后续可考虑 `debug=0x1014a` 并结合 SMC 复位/启用 capture 路径。
+  ADB recovery 时可执行 `adb reboot bootloader`）。`usblog19/usblog20` 的 `debug=0x14e`
+  含 `DB_NMI`，arm64 上把 `panicDebugging` 设为 TRUE，panic 路径直接跳过
+  `kdp_machine_reboot_type` 复位；同时 `PE_halt_restart` 仍为 NULL（`PongBootCapture::start`
+  未被驱动调用），所以 panic 后停在 panic 屏、不会自动回 fastboot。`usblog22` 的 trampoline
+  是针对这条路径的未验证补丁；手机恢复连接后 runner 会 `fastboot boot` 它，但在此之前
+  仍需一次物理重启。
 
 ## 2026-12-29 — 单基线合并与 kernel-macos 流程
 
