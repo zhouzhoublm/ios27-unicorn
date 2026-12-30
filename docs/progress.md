@@ -14,8 +14,12 @@
 > `>maxDepth @OSMetaClass.cpp:1118`。同时，panic 自动复位 trampoline 调用的
 > `k60_prime_restart` 在 panic 上下文取 `IORecursiveLock`，触发嵌套 panic。`usblog34`
 > 已把 `applyToInstances` 的 maxDepth 固定为 64、恢复原始 `kdp_machine_reboot_type`，
-> payload 改回 `debug=0x14e` 以保留 panic 屏；boot image SHA-256 `da5fe390…` 已排队，
-> 等待手机再次回到 fastboot 做真机验证。**整机启动/launchd 尚未验证，未写分区。**
+> payload 改回 `debug=0x14e` 以保留 panic 屏。**`usblog34` 真机已通过
+> `IOSecureBSDRoot` 并进入 `bsd_init` 的 `devfs_kernel_mount`**；新 panic 为 APFS 查找路径
+> 的 `Gate used is invalid @locks.c:2409`。根因是预链接把 APFS GOT `0x83d60e0` 的
+> 两参数导入错配到单参数 `_gate_close`（`0xab95068`）；`usblog35` 已改绑到
+> `_lck_rw_gate_close`（`0xab95008`，boot image SHA-256 `f0bc4251…`）并排队，等待手机
+> 再次回到 fastboot。**整机启动/launchd 尚未验证，未写分区。**
 
 ## 2026-12-30 — 云端预链接/payload、unicorn UEFI 与 v4 启动镜像
 
@@ -370,8 +374,15 @@
     验证新修正后再测试非 bypass。
   - `usblog34`（诊断候选：在 `usblog32` 基础上修复 maxDepth + 撤掉自动复位；
     kernel `cf88d576…`、payload `60413698…`、boot image `da5fe390…`、ADT `82c1f0f2…`；
-    boot args 873 B、仅 `debug=0x14e`，无 `rd=`/`boot-uuid=`/`rootdev=`）已生成并排队
-    （`attempts=1`），**尚未上机**。
+    boot args 873 B、仅 `debug=0x14e`，无 `rd=`/`boot-uuid=`/`rootdev=`）已于 00:43
+    上机（`attempts=1`）：**成功通过 `IOSecureBSDRoot`**（maxDepth=64 补丁生效），进入
+    `bsd_init` 的 `devfs_kernel_mount`，随后在 APFS lookup 路径触发
+    `Gate used is invalid ... @locks.c:2409`。因已撤销自动复位，这次停在 panic 屏，
+    没有再次嵌套 panic；COM4 仍枚举但 `Open` 返回 GEN_FAILURE，没有 USB 日志。
+  - `usblog35`（诊断候选：在 `usblog34` 基础上把 APFS GOT `0x83d60e0` 从单参数
+    `_gate_close` 改绑到两参数 `_lck_rw_gate_close`；kernel `5886be87…`、payload
+    `980f6edb…`、boot image `f0bc4251…`、ADT `82c1f0f2…`，boot args 仍为 873 B /
+    `debug=0x14e`）已生成并排队（`attempts=1`），**尚未上机**。
 - **usblog32 根挂载成功与 `IOSecureBSDRoot` maxDepth 分析（真机）**：用户提供的 panic
   反汇编栈为 `IOSecureBSDRoot+0x50 → waitForMatchingServiceWithToken+0x2d0 →
   copyExistingServices+0x14c → OSMetaClass::applyToInstancesOfClassName+0xc4 →
@@ -389,6 +400,24 @@
   与各 kext 类注册路径查根因。`usblog34` 同时从 `usblog20` 原样恢复了
   `kdp_machine_reboot_type` 的 60 字节（`0xab6dfe4` 处现为 `pacibsp` 原始入口），不再
   启用自动复位 trampoline。
+- **usblog34 新 panic 与 APFS gate_close 错配（真机 + 静态）**：`usblog34` 的栈为
+  `bsd_init+0xae0 → devfs_kernel_mount+0x58 → kernel_mount+0xe8 → namei+0xc48 →
+  lookup+0x248 → VNOP_LOOKUP+0x44 → APFS 0xa9ad444 → APFS 0xa994cb8 → APFS 0xa9ef988 →
+  gate_close+0xfc → gate_verify_destroy_panic`；原始 panic 为
+  `Gate used is invalid. gate 0xfffffff58f062e00 data 1393233000000 turnstile 0x4a0000
+  refs 0 flags 0 @locks.c:2409`。APFS 函数 `0xa9ef85c` 在 0xa9ef954 先通过 stub
+  `0xaa7c924`/GOT `0x83d60f0` 调 `lck_rw_gate_init(x0=lock, x1=gate)`，随后在 0xa9ef984
+  通过 stub `0xaa7c904`/GOT `0x83d60e0` 再次以 `x0=lock, x1=gate` 调用。原始 Apple
+  kernelcache 的 GOT `0x83d60e0` 指向参考函数 `0xabdd624`，该函数从 **x1** 读取 gate
+  （两参数的 `lck_rw_gate_close`）；但预链接 map 把 `0xabdd624` 命名为单参数
+  `_gate_close` 并绑定到 native `_gate_close`（`0xab95068`），于是 APFS 把 **lock**
+  当 gate 传入，触发 invalid gate panic。正确 native 目标是读取 x1 的
+  `_lck_rw_gate_close`（`0xab95008`）；`usblog35` 只重绑这个 GOT 槽。相邻槽已核对：
+  `0x83d60e8`（参考 `0xabdd25c`，代码同样用 x1）→ `_lck_rw_gate_destroy` `0xab94d1c`，
+  `0x83d60f0`（参考 `0xabdd208`）→ `_lck_rw_gate_init` `0xab94cc8`，`0x83d60f8`
+  （参考 `0xabdd740`，`mov x0,x1`）→ `_lck_rw_gate_open` `0xab95194`。仓库新增
+  `scripts/patch-ios27-apfs-gate-close.py`；根因属于 XnuPrelink 的 reference→native
+  pairing 错误，其他引用 `0xabdd624` 的消费者可能受同样影响，后续需审计。
 - **panic 自动复位补丁（真机已证明不安全，usblog34 已撤销）**：新增
   `scripts/patch-ios27-panic-autoreset.py`，把 `kdp_machine_reboot_type`（`0xab6dfe4`）
   入口 60 字节替换为 trampoline：`bti c; stp x29,x30,[sp,#-0x10]!; mov x29,sp;
@@ -413,7 +442,7 @@
   未被驱动调用），所以 panic 后停在 panic 屏、不会自动回 fastboot。`usblog22` 的 trampoline
   是针对这条路径的未验证补丁；`usblog32` 的真机结果证明它会在 panic 上下文触发嵌套
   panic。`usblog34` 已恢复原始 `kdp_machine_reboot_type` 并改回 `debug=0x14e`，因此
-  panic 后会停在屏幕，需物理重启；当前队列为 `usblog34`，手机回到 fastboot 后 runner
+  panic 后会停在屏幕，需物理重启；当前队列为 `usblog35`（`usblog34` 已消耗），手机回到 fastboot 后 runner
   会自动 `fastboot boot`。
 
 ## 2026-12-29 — 单基线合并与 kernel-macos 流程
