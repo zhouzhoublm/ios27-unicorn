@@ -5,7 +5,7 @@
 当前只保留 iOS 27.0.1 / 24A446 基线；更早的 iPadOS 18 → iOS 27 过程记录见
 [progress-iphone-ios27.md](progress-iphone-ios27.md)（截至 2026-12-22）。
 
-> 最新（2026-12-30 深夜）：已确认 `userdata` 中已有 24A446 根系统（OS/SystemOS 哈希匹配）；
+> 最新（2026-12-30 深夜）：已确认 `userdata` 中已有 24A446 根系统（run 日志与 OS/SystemOS 哈希匹配）；
 > APFS 13 个、存储/SHA1 4 个、AMFI 18 个 stub 已按**预链接最终符号地址**重绑。此前
 > `usblog21–31` 的部分绑定误用了 native kernel 的 `0x7…` 地址，均已作废，不得再上机；最终
 > 候选从 `usblog32` 开始。已在 payload ADT 的 `/chosen` 加入 APFS OS 卷 `root-matching`
@@ -226,6 +226,17 @@
   合计 27,433,893,888 B。根目录为 SHNGROOT v1，三个窗口：OS `0x100000`/10,236,198,912 B，
   SystemOS `0x262300000`/8,589,934,592 B，Data `0x463300000`/8,589,934,592 B；头校验
   `ecac4873…` 正确。这就是从 IPSW 构建的 24A446 根镜像（不是旧 22H374）。
+- **artifact 版本核实（消除旧注释歧义）**：旧 run 的 workflow 名是 `ipados18-metal`，artifact 内
+  `ci-volume-layout.json` 的注释仍写“22H374 images this run produced”、文件路径为
+  `out/ipados18/ufs`；但该 run 的 Actions 日志明确记录 `OS_PROFILE=ios-27.0.1-24A446`、
+  `EXPECT_VERSION=27.0.1`、`EXPECT_BUILD=24A446`，IPSW 是
+  `iPhone17,1_27.0.1_24A446_Restore.ipsw`（SHA-256
+  `9db5b0f66889580d20cb650dd729a48a665ec2d0985eb8b753a70618627f832a`），OS 卷名为
+  `Rave24A446.D93OS`，`Pong_SYSTEMOS_MIB=8388608`，最终构建记录 `build=24A446`。因此
+  artifact 确实是 **iOS 27.0.1 / 24A446** 根镜像，**无需重新从 IPSW 构建或重写
+  userdata**；旧脚本中的 22H374 注释和 `ipados18` 路径是遗留文案。对四个原始 part 的流式
+  搜索还找到 `libpong-ui18.dylib`（20 处）与 `PongAdrenoMetal`（35 处）字符串，确认镜像
+  包含 Pong 24A446 userland/Metal 组件。
 - **设备上已有根系统**：TWRP 只读核对 `/dev/block/by-name/userdata` → `/dev/block/sda36`，
   4K LBA `3013120..60945402`（237,290,631,168 B）。首 4 KiB 的 SHA-256 为 `0458cca1…`；
   设备侧 OS 窗口 SHA-256 `b2c2a7e7…`、SystemOS `530885c0…` 与 SHNGROOT 头完全一致。
