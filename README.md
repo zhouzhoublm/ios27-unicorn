@@ -26,6 +26,7 @@
 | 预链接镜像上机 | ⚠ 256 字节 seed 修复后到控制台 panic，无 USB 日志 | 大字镜像 `ios27-prelinked-256-font.img` 101,265,408 B、SHA-256 `1ba01f8e…`；`k60_fontscale=2` 经用户确认字体明显变大；panic 位于 `OSMetaClass::postModLoad`，早于 USB logger 启动；未写分区 |
 | 预链接镜像上机（后续） | ⚠ 已推进到 BSD root mount（NativeUfs metaclass 阻塞） | 2026-12-30：累计函数/数据 pairing 与诊断性二进制补丁把 stubs 从 427 降到 153、unresolved closure references 降到 7；依次越过 APFS、IOSurface、AMFI 后进入 BSD 初始化。`ios27-usblog14-256-font.img` 取得 USB 日志，但 NativeUfs 在 `original storage metaclass not registered` 失败，root mount 报 `Failed to mount root device @IOKitBSDInit.cpp:1001`。所有上机仅 `fastboot boot`，未写分区。详见 [progress.md](docs/progress.md) |
 | USB 日志适配 | ✅ USB CDC-ACM 已枚举并取得日志 | 2026-12-30：`ios27-usblog14-256-font.img`（SHA-256 `9d7566a7…`）经 `fastboot boot` 后枚举为 `USB\VID_1209&PID_0001\0001`（COM4），`K60 USBLOG: st=4 cfg=1 dtr=1`；主机捕获 21,153 B 日志（本机 `work/device-logs/usblog-20261230-195311.log`，不入库）。关键修复：AMFI `No PMGR?` 跳过、`/chosen` security-mode 五元组、UFS ADT 属性与 `native-ufs=1`、诊断性 `pong_ufs_ready()` 绕过（非最终 UFS 修复）。详见 [USB 日志适配](docs/USB-LOG-12SPRO.md) |
+| 根系统与 APFS 启动推进（2026-12-30 晚） | ⚠ UFS 绑定/vtable 修复后进入 APFS，APFS stub 仍待通 | 只读核对确认 `userdata` 首块已是 SHNGROOT，OS/SystemOS 窗口 SHA-256 与 24A446 重建镜像一致（Data 为可写卷，已被早期启动修改）；因此没有重写 27.4 GB 根镜像。修复 NativeUfs 的 `IOBlockStorageDevice::gMetaClass`/`__ZTV20IOBlockStorageDevice`/`PongUfsBlock::superClass` 绑定，并把 `PongUfsBlock` vtable 的 7 个继承槽插入链式 fixup 后，越过 PAC panic；随后 APFS 调用缺失的 `__get_commpage_priv_address`，已重绑并追加 `getResourceService`、`vfs_getnewfsid`、`vfs_context_iopolicy_unassigned_0x8000`、`decmpfs_cnode_free`、`ktriage_record`。`ios27-usblog20-256-font.img`（SHA-256 `4ef75cca…`）已排队；`usblog19` 后设备无 fastboot/ADB/COM，需要一次物理重启才能继续。所有上机仅 `fastboot boot`，未写分区。详见 [progress.md](docs/progress.md) |
 
 最新交接与下一步见 [开发交接](docs/progress.md)。从 iPadOS 18 切到 iOS 27 的完整
 过程记录保留在 [历史进度](docs/progress-iphone-ios27.md)（截至 2026-12-22）；更晚的
@@ -154,9 +155,10 @@ run `52635050429`，详见 [progress.md](docs/progress.md)）。workflow 还支�
 
 ## 真机与数据安全
 
-- 当前采集到的设备状态是 **recovery / adb root / slot `_b`**；`iosroot` 是独立的
-  约 3 GiB 空分区（`sda64`，4K LBA `60945403..61731834`），`userdata` 为
-  `sda36`（4K LBA `3013120..60945402`）。**不要假定已有 iOS 安装或直接写入。**
+- 2026-12-30 只读核对发现：`userdata`（`sda36`，4K LBA `3013120..60945402`）首 4 KiB
+  已是 SHNGROOT，OS/SystemOS 窗口哈希与 24A446 重建根镜像一致；Data 是可写卷，哈希已因
+  早期启动而变化。`iosroot` 仍是独立的约 3 GiB 空分区（`sda64`，4K LBA
+  `60945403..61731834`）。**仍不要在未备份、未核对几何和未获明确指令时写入。**
 - 上机默认只做 `fastboot boot` 临时 RAM 启动。禁止 `fastboot flash persist`、
   `flash all` 和未核验的 userdata/iosroot/boot 写入。
 - 任何分区写入前须备份、核对几何、记录摘要，并由你明确决定；仓库中的实测值不是写入授权。

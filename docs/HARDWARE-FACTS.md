@@ -82,6 +82,7 @@
 | ICE | 有（`ufs_ice` / `ufs_ice_hwkm` 窗口） | live DT |
 | 分区表 | `sda` 为主盘；当前 `userdata=sda36`：起始 512B 扇区 24104960、大小 463458264 扇区（4096B LBA：3013120..60945402，57,932,283 块） | `/sys/block/sda/sda36/{start,size}` |
 | iosroot | `sda64`：512B 起始 487563224、大小 6291456（4096B LBA：60945403..61731834，786432 块 = 3 GiB）；**只读检查时未挂载、`file -s` unknown、前 2048 字节为 0** | `/sys/block/sda/sda64/{start,size}`、`/dev/block/by-name` |
+| userdata 内容（2026-12-30） | 首 4 KiB 为 SHNGROOT v1（OS/SystemOS/Data 三窗口），头 SHA-256 `0458cca1…` 有效；OS `b2c2a7e7…`、SystemOS `530885c0…` 与 24A446 metal-userdata 镜像一致；Data 可写卷 `75e13bf6…` 因早期启动已与镜像 `d2032df2…` 不同 | TWRP `dd` + `sha256sum` 只读校验 |
 | 关键分区 | `boot_a=sde14`、`boot_b=sde43`、`recovery_a=sde28`、`vendor_boot_a=sde25`、`super=sda28`、`metadata=sda17`、`persist=sda21` | `/dev/block/by-name` |
 
 ## 7. Wi-Fi / 蓝牙
@@ -107,7 +108,9 @@
 ## 9. 仍然缺的（下一步要测）
 
 - FocalTech FTS 的 Apple/XNU 触摸驱动仍未实现；现有 UniXNU 代码里的 Goodix 不能用于本机。
-- `iosroot` 仍是空的独立分区；没有证据表明 iOS 已安装到 `userdata` 或 `iosroot`。
+- `iosroot` 仍为空；`userdata` 首块已是 SHNGROOT，OS/SystemOS 与 24A446 重建镜像一致
+  （2026-12-30 只读），但 root mount 尚未通过，APFS stub 仍在处理。
 - 面板 DSI PHY/通道和完整 DCS 时序仍需逐项核对；UEFI 菜单上屏不等于 iOS 显示栈可用。
 - 电量/充电曲线（PongPower 类驱动）、iOS 27 的 GPU/Wi-Fi/音频/USB 运行时状态仍需实测。
-- 当前真机只做过只读采集；没有执行 flash、erase、挂载或写分区。
+- 2026-12-30 的真机操作仅为 `fastboot boot` RAM 启动、TWRP 只读采集/校验；本轮没有执行
+  flash、erase 或分区写入。

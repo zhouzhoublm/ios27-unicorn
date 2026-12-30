@@ -5,9 +5,11 @@
 当前只保留 iOS 27.0.1 / 24A446 基线；更早的 iPadOS 18 → iOS 27 过程记录见
 [progress-iphone-ios27.md](progress-iphone-ios27.md)（截至 2026-12-22）。
 
-> 最新（2026-12-30）：USB CDC-ACM 已枚举并取得 21,153 B 内核日志；下一阻塞是
-> NativeUfs 的 `IOBlockStorageDevice` metaclass 检查与 root mount。当前没有可用的
-> 24A446 根镜像，设备也不在 ADB/fastboot 中；未执行分区写入。详见下方最新两段。
+> 最新（2026-12-30 晚）：已从旧 CI artifact 恢复并核对 `userdata` 中已有的 24A446 根系统
+> （OS/SystemOS 哈希匹配）；修复 NativeUfs 存储绑定、`PongUfsBlock` vtable 链和 APFS
+> `__get_commpage_priv_address` 等导入后进入 APFS。当前 APFS stub 仍在推进，手机在 panic
+> 后无 fastboot/ADB/COM，需一次物理重启；`ios27-usblog20-256-font.img` 已排队。未写分区。
+> 详见下方最新段。
 
 ## 2026-12-30 — 云端预链接/payload、unicorn UEFI 与 v4 启动镜像
 
@@ -198,10 +200,10 @@
 - 本机没有 `unixnu` 分区（与 K60 不同）：`userdata=sda36`，`iosroot=sda64` 是独立的
   3 GiB 空分区。`install-ios27-ufs.py` 与 `prepare-ios27-ufs-layout.py` 仍是旧 22H374 /
   `sda13` / `userdata` 配方，不能原样用于当前 `sda36` 几何。
-- 本机 Windows 与 WSL 搜索没有找到 `userdata-ios27.img`（历史记录中曾为
-  27,433,893,888 B、22H374）、TWRP/OrangeFox 镜像，或 IPSW/OS.dmg/SystemOS.dmg 等根系统
-  素材；`C:\12s-ios` 目前只有 token。旧镜像已缺失且属于旧基线和旧布局，不能当作
-  24A446 根系统使用。
+- 本机 Windows 与 WSL 搜索没有找到 27.4 GB 的 `userdata-ios27.img`、TWRP/OrangeFox
+  镜像，或 IPSW/OS.dmg/SystemOS.dmg 等根系统素材；`C:\12s-ios` 起初只有 token。随后从旧
+  仓库 GitHub Actions artifact 恢复了 24A446 构建产物（见下节），并确认设备 userdata 中已有
+  同一套 24A446 根系统。
 - 参考仓库的路径不能直接照搬：`lwhhz/UniXNU-mondrian` 的 K60 依赖设备 `boot` 分区里
   已有的 TWRP、recovery ADB root 和 32 GiB `unixnu` + SHNGROOT/APFS；
   `ios-unicorn-main` 的 iOS 16 unicorn 使用 `userdata` 上的 non-journaled HFS+，并记录
@@ -213,6 +215,61 @@
   仍是同一恢复环境。继续安装需要：可用的自定义 recovery（root ADB）、匹配 24A446 与
   当前几何的根系统镜像、明确的写入目标（`userdata` 或 `iosroot`），以及备份和授权；
   在此之前不写 `userdata`/`iosroot`/`boot`。
+
+### 2026-12-30 — userdata 根镜像核对、NativeUfs/vtable 修复与 APFS stub 推进
+
+- **根镜像来源恢复**：在旧仓库 `zhouzhoublm/UniXNU-unicorn-1` 的 run `50541000318` 找到
+  未过期的 `metal-userdata` artifact（id `17333166811`）：zip 11,243,662,605 B，SHA-256
+  `1b21f378aae12539c29bdc0285ee1d8728d54422300a1d637bbf9961958d5c8c`；解压后四个 part
+  合计 27,433,893,888 B。根目录为 SHNGROOT v1，三个窗口：OS `0x100000`/10,236,198,912 B，
+  SystemOS `0x262300000`/8,589,934,592 B，Data `0x463300000`/8,589,934,592 B；头校验
+  `ecac4873…` 正确。这就是从 IPSW 构建的 24A446 根镜像（不是旧 22H374）。
+- **设备上已有根系统**：TWRP 只读核对 `/dev/block/by-name/userdata` → `/dev/block/sda36`，
+  4K LBA `3013120..60945402`（237,290,631,168 B）。首 4 KiB 的 SHA-256 为 `0458cca1…`；
+  设备侧 OS 窗口 SHA-256 `b2c2a7e7…`、SystemOS `530885c0…` 与 SHNGROOT 头完全一致。
+  Data 为可写卷，设备上为 `75e13bf6…`（头内为构建时 `d2032df2…`），这是早先启动写入的
+  结果；`NativeUfs RootLayout` 不校验窗口内容 SHA。故本轮**没有重写 27.4 GB 根镜像**；
+  用户已授权可清除 Android `userdata` 数据并从 IPSW 重建。`iosroot` 仍为空。
+- **UFS 存储绑定修复**：原生内核把 `IOBlockStorageDevice::gMetaClass`、
+  `__ZTV20IOBlockStorageDevice` 和 `PongUfsBlock::superClass` 留成参考 kernelcache 的绝对
+  地址。用 `scripts/patch-ios27-storage-bindings.py` 重绑为当前 kext 中的
+  `0xfffffff00b978bb0`（gMetaClass）和 `0xfffffff008314d88`（vtable）。随后 `PongUfsBlock`
+  的 190 槽 vtable 中 7 个继承槽（21 init、33 getProperty、44 setProperties、185
+  requestIdle、186 doUnmap、187 doSetPriority、189 doGetProvisionStatus）不在链式 fixup
+  遍历里，运行到 `IORegistryEntry::init` 调用 slot 33 时触发 PAC failure。用
+  `scripts/patch-ios27-pong-vtable.py` 把前驱 step 改小并插入这 7 个槽，从当前
+  IOBlockStorageDevice vtable 复制 target/auth/diversity 位；共改 12 个链字。
+- **APFS 导入修复**：跳过 vtable PAC 后，APFS 在 `IOService::probeCandidates` 路径中调用
+  缺失的 `__get_commpage_priv_address`（原始 0xad52ec0；APFS 用它读取 commpage+0x13 的
+  `kHasARMv8Crc32` 位并构建 CRC32C 表），prelink 已把它替换为
+  `_unixnu_fileset_unmapped`。`scripts/patch-ios27-apfs-commpage.py` 将 APFS GOT 槽
+  `0x83d5ac0` 重绑到 `0xadaf268`。`scripts/patch-ios27-apfs-imports.py` 追加绑定
+  `IOService::getResourceService`（`0xb3213d4`）、`_vfs_getnewfsid`（`0xae37c74`）、
+  `_vfs_context_iopolicy_unassigned_0x8000`（`0xae64a2c`）、`_decmpfs_cnode_free`
+  （`0xae7de24`）、`_ktriage_record`（`0xb0c4844`）。APFS 仍有 lck_rw/lck_rw_gate、
+  fifo、IORegistryEntry property helper、graft_secureboot 等 stub 未绑定。
+- **Data raw APFS 兼容**：24A446 镜像的 OS/SystemOS/Data 都是 raw APFS（`NXSB` @32），
+  但 `PongUfsBlock::start` 只对 `window.name == "OS"` 放行 raw APFS。新增
+  `scripts/patch-ios27-raw-apfs-data.py` 把最终 `0xb45794c` 的 `cbnz w0` 改为 NOP，使
+  Data 也能走 raw APFS 检查。
+- **上机序列**：
+  - `usblog15`（patched12 + storage 绑定）：无 USB 端口；之后设备回到 fastboot。
+  - `usblog17`（patched14 + storage + raw APFS，保留 `pong_ufs_ready` 恒真）：PAC failure，
+    `IORegistryEntry::init+0x1f8` 经 `PongUfsBlock` vtable slot 33 调用 `getProperty`。
+  - `usblog18`（+ vtable 链修复）：APFS backtrace panic
+    `fileset: original component called an unmapped kernel function from 0xaa45a38`，对应
+    APFS GOT `0x83d5ac0` → `_unixnu_fileset_unmapped`。
+  - `usblog19`（+ commpage getter 绑定）：上机后超过 10 分钟没有 USBSER/COM、ADB 或
+    fastboot 连接，判断又停在 APFS stub panic 且不自动复位；当前手机需要一次物理重启。
+  - `usblog20`（+ 5 个 APFS 导入绑定，kernel `7d7c36e0…`，boot image `4ef75cca…`）已生成
+    并排入本机自动 fastboot 队列；手机恢复连接后 runner 会自动 `fastboot boot`。
+- **自动测试与复位说明**：本机已常驻 USB 日志捕获（自动重连、每次枚举生成独立日志）和
+  fastboot 队列 runner（读取 `auto-boot-job.json`，手机在 fastboot 时执行 `fastboot boot`；
+  ADB recovery 时可执行 `adb reboot bootloader`）。当前 `debug=0x14e` 含 `DB_NMI`，arm64 上
+  会把 `panicDebugging` 设为 TRUE，panic 路径跳过 `kdp_machine_reboot_type` 自动复位；
+  且当前构建的 `PE_halt_restart` 未见可用赋值（`PongBootCapture::start` 未被驱动调用），
+  `pong_panic_reset_hook` 只是 USB log flush。因此 panic 后不会自动回 fastboot，需要
+  物理重启；后续可考虑 `debug=0x1014a` 并结合 SMC 复位/启用 capture 路径。
 
 ## 2026-12-29 — 单基线合并与 kernel-macos 流程
 
