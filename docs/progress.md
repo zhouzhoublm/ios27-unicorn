@@ -5,6 +5,9 @@
 当前只保留 iOS 27.0.1 / 24A446 基线；更早的 iPadOS 18 → iOS 27 过程记录见
 [progress-iphone-ios27.md](progress-iphone-ios27.md)（截至 2026-12-22）。
 
+> 最新（2026-12-30）：USB CDC-ACM 已枚举并取得 21,153 B 内核日志；下一阻塞是
+> NativeUfs 的 `IOBlockStorageDevice` metaclass 检查与 root mount。详见下方最新段。
+
 ## 2026-12-30 — 云端预链接/payload、unicorn UEFI 与 v4 启动镜像
 
 - 云端 `kernel-macos` 增加 `payload` 输入：`payload=true` 隐含构建 RELEASE fileset
@@ -93,11 +96,98 @@
   `OSMetaClass::postModLoad` pc/backtrace panic**。因此仅补齐这些数据 pairing
   也不足以消除该 panic；剩余原因仍在 prelink 的 C++/OSMetaClass 数据重定位或
   native kernel 的 C++ 初始化，而不是这几个 metaClass 指针本身。
-- 尚未完成：解决 `OSMetaClass::postModLoad` 的预链接数据/闭包故障，直到 `k60_usblog=2`
-  的 CDC 能枚举并采集日志；也可尝试在 kext 初始化前提供另一条日志通道。参考
-  `K60KeypadDeviceLib` 的音量上键仍是 PMIC PPID `0x18d`，与 unicorn 实测 TLMM GPIO6
-  不一致；参考基础中的 ACPI 表仍是 K60 的。详见
-  [UEFI 与启动镜像](UEFI-UNICORN.md)。
+- 当前失败点不再是 `OSMetaClass` 或 fileset 未绑定调用：经函数级 pairing 后，启动已
+  推进到 AMFI/sandbox 初始化。AMFI 的两个前置条件（`/chosen/amfi-only-platform-code`
+  与 keep-first 二次注册）和 USBLOG halt 适配已落实，见下节与
+  [USB 日志适配](USB-LOG-12SPRO.md)。参考 `K60KeypadDeviceLib` 的音量上键仍是
+  PMIC PPID `0x18d`，与 unicorn 实测 TLMM GPIO6 不一致；参考基础中的 ACPI 表仍是
+  K60 的。详见 [UEFI 与启动镜像](UEFI-UNICORN.md)。
+
+### 2026-12-30 — 越过 OSMetaClass：函数配对、AMFI 前置条件与 USB 日志适配
+
+- `OSMetaClass::postModLoad` 仍无源码级修复。为继续诊断，对预链接内核的父类链循环做
+  单指令二进制补丁（pc `0xfffffff00b2949a4`，`ldr x21,[x21,#0x10]` → `mov x21,#0`），
+  仅用于 bring-up。随后用本地 prelink 逐步补齐 XnuPrelink 未绑定的函数级 target：
+  corecrypto 5 个、AppleImage4 10 个、IOStorageFamily 8 个，以及
+  `OSSymbol::withCStringNoCopy`、`printf`、`IOCommandGate::commandGate`、
+  `OSDictionary::withDictionary`、`OSArray::withObjects`、`IOSimpleReporter`、
+  `IOCommandPool::withWorkLoop`、`IOInterruptEventSource::interruptEventSource`、
+  `IOSharedDataQueue::withEntries`、`IOReportLegend::with`、`IOService::nameMatching`
+  等共享函数。unresolved closure references 始终为 10；全镜像 stubbed functions 从
+  427 依次降到 396、382、365、330、249。prelinked candidate 仍为 93,290,496 B。
+- 启动依次越过 corecrypto、AppleImage4、IOStorageFamily、AppleARMPlatform，最后到达
+  AMFI/sandbox 初始化。`shared-func` 镜像（`ios27-sharedfunc-256-font.img`，SHA-256
+  `0a1a8b98c924526fe0ba904bab949f0a7c3a1b652f7b574ccd0bf05595922464`）上机触发
+  AMFI 的 `no amfi-only-platform-code device tree node found` panic：12S Pro 的
+  `/chosen` 缺少 K60 iOS 27 profile 中已有的 `amfi-only-platform-code = 1`。
+  在设备 `board.toml` 顶层增加 `[adt.chosen.u32] amfi-only-platform-code = 1` 后，
+  重建的 ADT 已核实该 u32 存在；因为 bootstrap 对框架 profile 的已有 edits 有保护，
+  该属性采用设备级覆盖而不是修改共享 profile。
+- 带该属性的 `ios27-amfifix-256-font.img`（SHA-256
+  `851c3639a565a2ed0b1ead9a0f49271d98963441ad21eba7abe772d315567263`）上机后
+  节点检查通过，随即出现预期的下一 panic：
+  `AppleMobileFileIntegrity interface already set @amfi.c:21`。这是
+  `amfi_get_out_of_my_way=1` 的 miniamfi stand-in 与真实 AMFI kext 二次注册冲突；
+  K60 的 `0576-k60-amfi-keep-first.patch` 正是解决它，已移植为
+  `patches/xnu-ipados27/0002-k60-amfi-keep-first.patch`。
+- 按用户要求审计参考仓库 `lwhhz/UniXNU-mondrian`（commit
+  `d45255cb7d1531e26263ef132f99fe7ec3337aa6`）的 USB 日志实现：K60 最终是 XNU 原生
+  DWC3 + CDC-ACM（`patches/xnu-12377/0547`、`0549`、`0589`；`k60_usblog=2`；主机
+  `scripts/capture-k60-usblog.ps1` 通过 USBSER 串口读取）。12S Pro live DT 的
+  DWC3/PHY/QSCRATCH/apps_smmu(stream 0) 与 K60 资源一致，不需要换地址；12S Pro 的
+  driver 已具备 `native_pong_io_map`、`pong_ufs_ready`、SMMU bypass/cache 和
+  class 02/02，但缺少 K60 `0589` 的启动前 halt 兜底。已移植为
+  `patches/xnu-ipados27/0003-k60-usblog-prelaunch-halt.patch`
+  （GUSB3PIPECTL.SUSPHY、DCTL.KEEP_CONNECT、GEVNTCOUNT drain、CSFTRST 兜底）。
+- 两个补丁通过 `git apply --check`；`scripts/check.py` 与 `compileall` 通过。内核
+  `kernel-macos` run **52693281030** 已按提交
+  `03cc1e34e0aa64ebc22ffeeec9831a85fe0db567` 调度（`macos-15-intel`、`prelink=true`、
+  `reference_lto=true`、`payload=false`），尚待完成；之后需重新 prelink、重建
+  payload/v4 镜像并上机检验 USB CDC。此前的 900 秒 capture 在 AMFI 阶段仍为 0 字节
+  （`usblog-20261230-140450.log`）。完整参考审计与适配记录见
+   [USB-LOG-12SPRO.md](USB-LOG-12SPRO.md)。
+
+### 2026-12-30 — USB CDC-ACM 首次枚举并取得内核日志；NativeUfs metaclass/root mount 仍阻塞
+
+- `kernel-macos` run `52693281030` 完成后继续本地 prelink 与上机。先在
+  APFS/AppleFSCompression/IOSurface 阶段补齐并修正未绑定函数：`_vprintf`、
+  `_consdebug_putc`、`_register_decmpfs_decompressor`、`_mach_continuous_time`、
+  `_smr_leave`、`_zfree`、`_cluster_max_io_size`、vnode/vfs 族、`_proc_name`、
+  `OSSerialize::withCapacity`、`_uuid_generate` 等，以及
+  `IOBufferMemoryDescriptor::withOptions`、`OSArray::withArray`、
+  `OSDictionary::withObjects(OSSymbol)`。
+- APFS 的 `vfs_fsadd` 随后出现 data abort：vnodeop entries 引用了三个未映射的描述符，
+  且还缺 8 个 `_vnop_*_desc` data pairing。用本地 `xp-pinned` 的
+  `fileset-24A446-symbols.json` 确认 `whiteout/kqfilt_add/kqfilt_remove/monitor/setlabel/
+  getnamedstream/makenamedstream/removenamedstream` 的原始地址并补齐；全镜像 stubs 最终
+  为 153、unresolved closure references 为 7，APFS 注册通过。
+- 下一轮进入真实 AMFI 的 `ConfigurationSettings.cpp:392` `"AMFI: No PMGR?"` panic。
+  新增 `scripts/patch-amfi-pmgr.py` 跳过 `/arm-io/soc-misc` → `ApplePMGRNub` 回退
+  （30 秒等待 + panic），并在 `/chosen` u32 补 `security-mode-change-enable=1`、
+  `certificate-security-mode=1`、`effective-security-mode-sep=1`、
+  `certificate-production-status=0`、`effective-production-status-ap=0`。
+- 之后启动进入 BSD 初始化，屏幕出现 `i! waiting for root device` 和
+  `K60 USBLOG: st=2 ev=0 cfg=0 dtr=0 fl=0`；worker 在等 `pong_ufs_ready()`。按 NativeUfs
+  pin `4508d3e2` 源码核对后，为 `dts/unicorn.dts` 补九个 `pong,*` UFS 属性、在
+  kernel_args 加 `native-ufs=1`，并新增
+  `patches/unixnu-core/ios27-adt-pong-properties.patch` 让 schema-v2 ADT 转换器按小端
+  写入 `pong,*`（workflow payload 步骤已应用）。`usblog13` 的 ADT 属性确认到位，
+  NativeUfs 通过属性、时钟和主机读取校验，但在
+  `PONG_UFS TRANSPORT: original storage metaclass not registered` 失败，未发布 IOMedia，
+  所以 `pong_ufs_ready()` 仍为假。
+- 为打通日志链路，用 `scripts/patch-pong-ufs-ready.py`（DIAGNOSTIC ONLY）对预链接内核
+  `_pong_ufs_ready`（当前 VA `0xfffffff00b459f00`，文件偏移 `0x4455f00`）做诊断性
+  `bti c; mov w0,#1; ret` 补丁。`usblog14` 上机后 Windows 枚举
+  `USB\VID_1209&PID_0001\0001` → COM4，出现
+  `K60 USBLOG: running (DSTS 0x00020001 after 0 ms), DMA at 0x905ced000`、
+  `configured (1)`、`st=4 ev=286 cfg=1 dtr=1 fl=0`；主机收到
+  `C:\ios27\work\device-logs\usblog-20261230-195311.log`（21,153 B）。设备随后仍因
+  `Failed to mount root device @IOKitBSDInit.cpp:1001` panic。
+- 成功镜像：`ios27-usblog14-256-font.img`，101,265,408 B，SHA-256
+  `9d7566a77200df540947395bbda4e878c9da948d66efc0a61002f82028a4bbd3`；payload
+  `37c6647d…`，内嵌内核 `4ac37d2c…`。USB 日志采集阶段目标达成；下一阶段修 NativeUfs 的
+  `IOBlockStorageDevice` metaclass / IOStorageFamily 启动顺序，再验证 UFS IOMedia 与
+  root mount。所有上机仍仅 `fastboot boot`，未写分区；原始日志与生成物不入库。
 
 ## 2026-12-29 — 单基线合并与 kernel-macos 流程
 

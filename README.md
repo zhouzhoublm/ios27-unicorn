@@ -24,6 +24,8 @@
 | UEFI + v4 启动镜像 | ✅ 固件/启动链 smoke 到内核 | 固定 `uefi-mondrian` 派生的 `unicornPkg` 构建出 3 MiB DEBUG FD；`fastboot boot` 一个原生内核 smoke v4 镜像后，用户观察到绿色内核面包屑；预链接镜像上机见下一行，详见 [UEFI 与启动镜像](docs/UEFI-UNICORN.md) |
 | 云端预链接 + payload | ✅ run `52635050429` | `macos-15-intel`、`prelink=true`、`payload=true`；fileset prelinked kernel 93,290,496 B、SHA-256 `e8e3dd49…`，payload 96 MiB、SHA-256 `23b80315…`；prelink 报告 `loadable=false`，25 unresolved / 427 stubs |
 | 预链接镜像上机 | ⚠ 256 字节 seed 修复后到控制台 panic，无 USB 日志 | 大字镜像 `ios27-prelinked-256-font.img` 101,265,408 B、SHA-256 `1ba01f8e…`；`k60_fontscale=2` 经用户确认字体明显变大；panic 位于 `OSMetaClass::postModLoad`，早于 USB logger 启动；未写分区 |
+| 预链接镜像上机（后续） | ⚠ 已推进到 BSD root mount（NativeUfs metaclass 阻塞） | 2026-12-30：累计函数/数据 pairing 与诊断性二进制补丁把 stubs 从 427 降到 153、unresolved closure references 降到 7；依次越过 APFS、IOSurface、AMFI 后进入 BSD 初始化。`ios27-usblog14-256-font.img` 取得 USB 日志，但 NativeUfs 在 `original storage metaclass not registered` 失败，root mount 报 `Failed to mount root device @IOKitBSDInit.cpp:1001`。所有上机仅 `fastboot boot`，未写分区。详见 [progress.md](docs/progress.md) |
+| USB 日志适配 | ✅ USB CDC-ACM 已枚举并取得日志 | 2026-12-30：`ios27-usblog14-256-font.img`（SHA-256 `9d7566a7…`）经 `fastboot boot` 后枚举为 `USB\VID_1209&PID_0001\0001`（COM4），`K60 USBLOG: st=4 cfg=1 dtr=1`；主机捕获 21,153 B 日志（本机 `work/device-logs/usblog-20261230-195311.log`，不入库）。关键修复：AMFI `No PMGR?` 跳过、`/chosen` security-mode 五元组、UFS ADT 属性与 `native-ufs=1`、诊断性 `pong_ufs_ready()` 绕过（非最终 UFS 修复）。详见 [USB 日志适配](docs/USB-LOG-12SPRO.md) |
 
 最新交接与下一步见 [开发交接](docs/progress.md)。从 iPadOS 18 切到 iOS 27 的完整
 过程记录保留在 [历史进度](docs/progress-iphone-ios27.md)（截至 2026-12-22）；更晚的
@@ -103,6 +105,10 @@ run `52635050429`，详见 [progress.md](docs/progress.md)）。workflow 还支�
 `random-seed`，已由本地的 256 字节 seed 补丁重建；新镜像能显示大字 panic，但在
 `OSMetaClass::postModLoad` 处失败，仍未取得 USB 日志或到达 launchd。不要把“云端构建
 成功”写成“系统可启动”。
+
+2026-12-30 后续：用诊断性二进制补丁与函数级 pairing 越过该 panic 并推进到 AMFI 阶段
+（全镜像 stubs 427→249）；当前正在验证 AMFI 策略/K60 USBLOG halt 补丁，仍未取得 USB
+日志，详见 [USB 日志适配](docs/USB-LOG-12SPRO.md)。
 `.github/workflows/ios27-check.yml` 是可在 Ubuntu 24.04 上运行的离线配置/DTB 检查。
 
 ## 目录与合并来源
@@ -120,8 +126,9 @@ run `52635050429`，详见 [progress.md](docs/progress.md)）。workflow 还支�
 | `scripts/check.py`、`sources.py`、`prepare.sh`、`wsl-kernel.py` | 原 `ios27-unicorn` 的 iOS 27 工具，已适配新目录 |
 | `firmware/uefi-unicorn/` | 固定在 `lwhhz/uefi-mondrian` 上的 unicorn UEFI 平台 overlay；完整设备树不提交 |
 | `scripts/build-unicorn-firmware.sh`、`stage-unicorn-uefi.sh`、`pack-ios27-bootimg.sh` | UEFI 固件、固定基础源码与 Android boot v4 镜像构建入口 |
-| `docs/progress.md` | **最新**交接（lc12/lc13） |
+| `docs/progress.md` | **最新**交接（iOS 27 bring-up 与 lc12/lc13 基线） |
 | `docs/UEFI-UNICORN.md` | unicorn UEFI、v4 启动镜像与已做的真机 smoke 证据 |
+| `docs/USB-LOG-12SPRO.md` | K60 参考 USB 日志审计与 12S Pro 适配记录 |
 | `docs/progress-iphone-ios27.md` | 历史详细记录，保留作证据链 |
 | `migration/format2/soc-seed/` | 固定的 SM8475 SoC 种子 |
 | `userland/`、`kits/*/build-support/` | 继承的硬件/用户态运行时实现；部分 `*18` 运行时符号和旧 GPU 补丁仍在，但未被 kernel-macos 选中，也不是 iOS 27 全部完成的证明 |

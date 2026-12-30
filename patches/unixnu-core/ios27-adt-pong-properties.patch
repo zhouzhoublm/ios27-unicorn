@@ -1,0 +1,28 @@
+From: unicorn iOS 27 USB-log bring-up (2026-12-30)
+Subject: devicetree: preserve pong,* node properties in the ADT
+
+The schema-v2 hardware_properties() converter only copies a whitelist of
+standard FDT properties. NativeUfs validates the nine pong,ufs-* and
+pong,smmu-* properties on /arm-io/ufshc before its first MMIO access, so
+without this pass-through the node reaches the kernel with only
+compatible/reg and NativeUfs refuses to start. Convert one-cell values
+to LE32 and two-cell values to LE64, matching Apple's ADT byte order.
+
+diff --git a/scripts/unixnu/devicetree.py b/scripts/unixnu/devicetree.py
+--- a/scripts/unixnu/devicetree.py
++++ b/scripts/unixnu/devicetree.py
+@@ -250,6 +250,14 @@ def hardware_properties(entry, handles, base=0):
+             properties.append((key, struct.pack(f'<{len(cells)}I', *cells)))
+             if 'interrupt-parent' not in entry.properties:
+                 properties.append(('interrupt-parent', struct.pack('<I', handle)))
++        elif key.startswith('pong,'):
++            cells = entry.cells(key)
++            if len(cells) == 1:
++                properties.append((key, struct.pack('<I', cells[0])))
++            elif len(cells) == 2:
++                properties.append((key, struct.pack('<Q', number(cells))))
++            else:
++                raise Error(f'{entry.name}: unsupported {key} size {len(cells)} cells')
+         elif key == 'reg':
+             pairs = [(physical(entry.parent, address, size) - base, size) for address, size in registers(entry)]
+             properties.append((key, b''.join(struct.pack('<QQ', *pair) for pair in pairs)))

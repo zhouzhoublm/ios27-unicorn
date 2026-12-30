@@ -98,9 +98,19 @@
 /* UFS：1d84000.ufshc，SMMU StreamID 0xe0，interrupt SPI 0x109，reset GPIO 210。 */
 &ufs {
     status = "okay";
-    pong,gcc-ufs-page = /bits/ 64 <0x187000>;  /* TODO(verify) 继承 pong 的 GCC UFS 页偏移 */
+    /* pong NativeUfs hard-validates these before its first MMIO access.
+       Values match K60 (SM8475): host 0x1d84000/0x3000, GCC UFS page
+       0x187000, apps-SMMU 0x15000000/0x100000, stream 0xe0, SPI 265,
+       context banks 78 and match groups 120. */
+    pong,ufs-hc-base = /bits/ 64 <0x1d84000>;
+    pong,ufs-hc-size = /bits/ 64 <0x3000>;
+    pong,gcc-ufs-page = /bits/ 64 <0x187000>;
+    pong,smmu-base = /bits/ 64 <0x15000000>;
+    pong,smmu-size = /bits/ 64 <0x100000>;
     pong,smmu-stream-id = <0xe0>;
     pong,ufs-spi = <265>;
+    pong,smmu-context-banks = <78>;
+    pong,smmu-match-groups = <120>;
 };
 
 /* Wi-Fi：QCA6490（cnss-qca6490@b0000000），PCIe RC0 @0x1c00000，

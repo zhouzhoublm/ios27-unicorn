@@ -332,6 +332,11 @@ jobs:
           PATCH="$GITHUB_WORKSPACE/device/patches/unixnu-core/ios27-random-seed-256.patch"
           git -C . apply --check "$PATCH"
           git -C . apply "$PATCH"
+          # NativeUfs validates pong,ufs-* / pong,smmu-* on /arm-io/ufshc; the
+          # generic schema-v2 ADT converter only copies standard FDT properties.
+          PATCH="$GITHUB_WORKSPACE/device/patches/unixnu-core/ios27-adt-pong-properties.patch"
+          git -C . apply --check "$PATCH"
+          git -C . apply "$PATCH"
           OUT="$UNIXNU_OUT/unicorn/$OS_PROFILE/unicorn_ios27"
           command -v mformat >/dev/null || { echo 'mformat is required for payload'; exit 1; }
           test -s "$OUT/kernel/kernel.macho"

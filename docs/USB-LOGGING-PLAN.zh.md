@@ -1,9 +1,15 @@
-# Pong USB 日志读取方案
+# Pong USB 日志读取方案（历史设计稿）
 
-> 历史设计稿，尚未实现，不属于 lc13 已验证基线。当前启动状态与下一步见
+> **2026-12-30 现状**：本文件是早期 Pong v110 设计资料，**不是当前实现**。
+> 当前 12S Pro/unicorn 使用 K60 参考的 XNU 原生 DWC3 CDC-ACM USBLOG
+> （`bsd/dev/k60_usblog.c`、boot-arg `k60_usblog=2`，主机按 USB serial 读取）。
+> **USB CDC-ACM 已成功枚举（COM4）并取得 21,153 B 内核日志**；下一阻塞为
+> NativeUfs 的 `IOBlockStorageDevice` metaclass / IOStorageFamily 启动顺序与 root mount。
+> 参考审计、最终验证状态见 [USB-LOG-12SPRO.md](USB-LOG-12SPRO.md)，启动状态见
 > [progress.md](progress.md)。
 
-状态：设计稿，尚未实现 XNU USB 日志驱动。基于当前 v110 启动路径审阅；本方案不改变正在运行的手机。
+以下为历史设计草案（未按此实施）；它保留了当时的 CDC-ACM 目标，但实现路径和日志源
+后来改为 K60/USBLOG 版本。
 
 ## 1. 目标与选型
 

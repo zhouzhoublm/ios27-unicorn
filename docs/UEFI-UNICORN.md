@@ -146,6 +146,45 @@ payload 字节一致，并确认 payload 中有 kernel/ADT 标记。
   SHA-256 `72fe92e941a2d0c9d57ba9376ea2a38c76d668ba6b4be7132090e08ef51f4f5a`）。
   USB CDC 日志仍未取得。
 
+## 后续进展（2026-12-30，覆盖上文的“仍无 USB 日志”状态）
+
+- 对 `OSMetaClass::postModLoad` 的父类链循环使用单指令诊断性二进制补丁绕过（仍非
+  源码修复）；随后用函数级 pairing 补齐 XnuPrelink 未绑定的 targets，启动越过
+  corecrypto、AppleImage4、IOStorageFamily、AppleARMPlatform，到达 AMFI/sandbox；
+  全镜像 stubbed functions 427 → 249。`ios27-amfifix-256-font.img` 上机后，在
+  AMFI 的 `/chosen/amfi-only-platform-code` 检查处 panic（已补 `board.toml`
+  顶层 `[adt.chosen.u32]`），下一 panic 是 `AppleMobileFileIntegrity interface
+  already set @amfi.c:21`。
+- 按用户要求审计 [`lwhhz/UniXNU-mondrian`](https://github.com/lwhhz/UniXNU-mondrian)
+  （commit `d45255cb7d1531e26263ef132f99fe7ec3337aa6`）的 K60 USB 日志：最终是 XNU
+  原生 DWC3 + CDC-ACM（`k60_usblog=2`），主机 `scripts/capture-k60-usblog.ps1`
+  通过 USBSER 串口读取。12S Pro live DT 的 DWC3/PHY/QSCRATCH/apps_smmu(stream 0)
+  与 K60 资源一致，无需换地址；详情见 [USB-LOG-12SPRO.md](USB-LOG-12SPRO.md)。
+- AMFI 的 `/chosen/amfi-only-platform-code = 1` 已用设备级 `board.toml` 覆盖补齐；
+  真实 AMFI 与 `amfi_get_out_of_my_way=1` stand-in 的二次注册冲突由 K60 `0576`
+  keep-first 补丁解决；USBLOG 启动前 halt 由 K60 `0589` 补丁移植（本仓
+  `0002-k60-amfi-keep-first.patch`、`0003-k60-usblog-prelaunch-halt.patch`）。
+  新内核 `kernel-macos` run `52693281030` 完成后的本地 prelink、USB 日志上机结果见下节。
+
+## 2026-12-30 最终 USB 日志结果（覆盖上文“仍无 USB 日志”状态）
+
+- `kernel-macos` run `52693281030` 已完成；本地 prelink 用累计 pairing 把 stubs 从
+  427 降到 153、unresolved closure references 降到 7。依次修复 APFS/IOSurface 未绑定
+  调用、`vfs_fsadd` 的 vnop 数据配对、AMFI `No PMGR?`
+  （`scripts/patch-amfi-pmgr.py`）、`/chosen` security-mode 五元组，以及 UFS ADT 九属性
+  和 `native-ufs=1`（`patches/unixnu-core/ios27-adt-pong-properties.patch`，workflow
+  payload 步骤已应用）。
+- NativeUfs 已通过属性、时钟和主机读取校验，但在
+  `PONG_UFS TRANSPORT: original storage metaclass not registered` 失败，未发布 IOMedia，
+  所以 root mount 仍未通过。
+- 对 `_pong_ufs_ready` 做诊断性恒真补丁后的 `ios27-usblog14-256-font.img`
+  （SHA-256 `9d7566a7…`）经 `fastboot boot` 成功枚举
+  `USB\VID_1209&PID_0001\0001` → COM4，主机收到 21,153 B 内核日志（本机
+  `work/device-logs/usblog-20261230-195311.log`，不入库）；设备随后仍在
+  `Failed to mount root device @IOKitBSDInit.cpp:1001` panic。
+- 下一阻塞：NativeUfs 的 `IOBlockStorageDevice` metaclass / IOStorageFamily 启动顺序，
+  修复后再验证 UFS IOMedia 与 root mount。
+
 ## 安全边界
 
 - 所有真机测试只执行 `fastboot boot`；禁止 `fastboot flash`、`erase` 或分区写。
