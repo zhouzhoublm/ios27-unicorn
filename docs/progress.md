@@ -9,8 +9,11 @@
 > 修复 NativeUfs 存储绑定、`PongUfsBlock` vtable 链并进入 APFS 后，APFS 的 13 个未解析
 > stub 已全部重绑（静态校验 4,676 个 APFS fixup，无槽仍指向 `_unixnu_fileset_unmapped`）；
 > IOStorageFamily 与 AppleEffaceableStorage 的 4 个存储/SHA1 stub、AMFI 的 15 个 stub 也已
-> 重绑。含 panic→USB flush→fastboot 复位路径的 `ios27-usblog26-256-font.img` 已排队，
-> **尚未上机**；手机当前无 fastboot/ADB/COM，未写分区。详见下方最新段。
+> 重绑。另发现 XNU 在无 `root-matching` 时默认只匹配 `Apple_HFS`；已在 payload ADT 的
+> `/chosen` 加入 APFS OS 卷 `root-matching`（`IOMedia` + `IOPropertyMatch.UUID=C3A4D926-…`），
+> 并保持 boot args 873 B / `debug=0x14a`。含 panic→USB flush→fastboot 复位路径的
+> `ios27-usblog30-256-font.img` 已排队，**尚未上机**；手机当前无 fastboot/ADB/COM，未写分区。
+> 详见下方最新段。
 
 ## 2026-12-30 — 云端预链接/payload、unicorn UEFI 与 v4 启动镜像
 
@@ -274,6 +277,24 @@
   Image4 4、CoreAnalyticsFamily 3、IOCryptoAcceleratorFamily 3、IODARTFamily 2、
   IOHDCPFamily 2、IOReportFamily 2、AppleImage4 1、AppleIISController 1。
   这些计数不代表它们都会在 root mount 前被调用。
+- **根设备选择修复（静态发现）**：从 `usblog14` 的成功 USB 日志看到，NativeUfs 失败后内核
+  打印 `Waiting on ... IOMedia ... Content=Apple_HFS` 并最终 `Failed to mount root device`。
+  对照 XNU `IOKitBSDInit.cpp` 的 `IOFindBSDRoot`：没有 `root-matching`、`/chosen/boot-uuid`、
+  `rd=`/`rootdev=` 时，它会默认匹配 `Apple_HFS`（约 937-959 行）；因此即使 APFS/UFS 修好，
+  根卷也不会被选中。OS 卷 UUID 为 `C3A4D926-411E-4365-9855-1B66A5CE0263`（SystemOS 是
+  cache，Data 是数据卷）。最初尝试在 args 追加 `rd=uuid boot-uuid=…` 生成 `usblog28/29`，
+  但 APFS kext 中没有 `boot-uuid-media` 字符串，这条路径不可靠；仓库的
+  `scripts/make-pong-adt-ios27.py --root-match-volume-uuid` 和
+  `scripts/check-original-apfs-root-checkpoints.py` 使用的才是标准 `/chosen/root-matching`
+  `IOMedia` UUID 匹配。新增 `scripts/patch-ios27-adt-rootmatch.py`：按 ADT 节点格式完整
+  解析/重序列化（先验证原树逐字节可还原），只修改 `/chosen/root-matching`，生成带
+  `<dict><key>IOProviderClass</key><string>IOMedia</string><key>IOPropertyMatch</key>
+  <dict><key>UUID</key><string>C3A4D926-411E-4365-9855-1B66A5CE0263</string></dict></dict>`
+  的 ADT。新 ADT 14,888 B、SHA-256 `82c1f0f2…`，payload.json 的 `adt_sha256` 与
+  `kernel_args` 已同步；boot args 保持 873 B、`debug=0x14a`，不再含 `rd=`/`boot-uuid=`。
+  注：`pong_adt_contract.audit_adt` 对修改前后的 ADT 都报既有的
+  `Missing loader property: BNCH`（与本次修改无关）；新增 `root-matching` 已用仓库
+  `parse_adt` + `plistlib` 单独验证为正确的 `IOMedia`/`UUID` 字典。
 - **AMFI 15 个高置信度绑定**：`scripts/patch-ios27-amfi-imports.py` 新增：trust cache
   runtime UUID 检查 → `_check_trust_cache_runtime_for_uuid`（`0x789801c`）；`memchr`
   → `_memchr`（`0x7552de0`）；6 个 csblob getter/setter → `_csblob_get_auxiliary_info`、
@@ -313,9 +334,17 @@
   - `usblog25`（早期非 bypass：从 `usblog24` 恢复 `_pong_ufs_ready` 原始 8 字节，kernel
     `66b24720…`、boot image `03c067fb…`）已生成；已被 `usblog27` 取代，未入队。
   - `usblog26`（+ 另外 3 个 AMFI 绑定，kernel `f17928e7…`、payload `ab9cb1a4…`、boot image
-    `23dde7ee…`）已生成；当前队列为它，尚未上机。
-  - `usblog27`（最新非 bypass：从 `usblog26` 恢复 `_pong_ufs_ready` 原始 8 字节，kernel
-    `9b98436c…`、boot image `a8bd77ee…`）已生成，保留为最终候选，**尚未入队**。
+    `23dde7ee…`）已生成；曾为队列，已被 `usblog30` 取代。
+  - `usblog27`（从 `usblog26` 恢复 `_pong_ufs_ready` 原始 8 字节，kernel
+    `9b98436c…`、boot image `a8bd77ee…`）已生成；非 bypass 候选，已被 `usblog31` 取代。
+  - `usblog28`（早期 `rd=uuid` 参数方案；kernel 同 `usblog26` `f17928e7…`、payload
+    `0c36673c…`、boot image `c1451120…`）已生成；已由 ADT root-matching 方案取代。
+  - `usblog29`（早期非 bypass + `rd=uuid`；kernel 同 `usblog27` `9b98436c…`、payload
+    `4b69e30c…`、boot image `0ffd5c52…`）已生成；已由 `usblog31` 取代。
+  - `usblog30`（+ ADT `/chosen/root-matching`；kernel 同 `usblog26` `f17928e7…`、payload
+    `ce3918c6…`、boot image `b4c2cb39…`）已生成；当前队列为它，尚未上机。
+  - `usblog31`（非 bypass + ADT root-matching；kernel 同 `usblog27` `9b98436c…`、payload
+    `5c8548ab…`、boot image `826abcd8…`）已生成，保留为最终候选，**尚未入队**。
 - **panic 自动复位补丁（未上机验证）**：新增
   `scripts/patch-ios27-panic-autoreset.py`，把 `kdp_machine_reboot_type`（`0xab6dfe4`）
   入口 60 字节替换为 trampoline：`bti c; stp x29,x30,[sp,#-0x10]!; mov x29,sp;
@@ -334,8 +363,8 @@
   含 `DB_NMI`，arm64 上把 `panicDebugging` 设为 TRUE，panic 路径直接跳过
   `kdp_machine_reboot_type` 复位；同时 `PE_halt_restart` 仍为 NULL（`PongBootCapture::start`
   未被驱动调用），所以 panic 后停在 panic 屏、不会自动回 fastboot。`usblog22` 的 trampoline
-  是针对这条路径的未验证补丁；手机恢复连接后 runner 会 `fastboot boot` 它，但在此之前
-  仍需一次物理重启。
+  是针对这条路径的未验证补丁；`usblog30` 继续携带它，手机恢复连接后 runner 会 `fastboot
+  boot` 当前队列镜像，但在此之前仍需一次物理重启。
 
 ## 2026-12-29 — 单基线合并与 kernel-macos 流程
 
