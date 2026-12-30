@@ -83,6 +83,16 @@
   不是“额外 root 造成”或“缺 corecrypto 归档”，更指向 XNU/Pong 树与这个
   XnuPrelink 版本之间的 C++/OSMetaClass 数据重定位或原生内核自身 C++ 初始化问题；
   USB 日志继续被这个 panic 阻断。
+- 2026-12-30 pairing 对照：把参考仓库 `IOS27-PRELINK-ALLOWLIST.toml` 中 16 条有符号
+  名的数据 pairing（`OSCollection/OSObject/IOUserClient/IOMemoryDescriptor` 等的
+  `metaClass`、`__vfs_smr`、`_gIODTPHandleKey`、`_gIOParentMatchKey`、
+  `_gIOAllCPUInitializedKey` 等）按本机 native kernel 的实际符号地址注入
+  `kernel.map.json`，用 `--fileset-map` 重新 prelink。unresolved closure references
+  从 25 降到 10，stubbed functions 仍为 427，candidate 仍为 93,290,496 B。
+  新镜像 `ios27-paired-256-font.img` 经 `fastboot boot` 后仍是**同一个
+  `OSMetaClass::postModLoad` pc/backtrace panic**。因此仅补齐这些数据 pairing
+  也不足以消除该 panic；剩余原因仍在 prelink 的 C++/OSMetaClass 数据重定位或
+  native kernel 的 C++ 初始化，而不是这几个 metaClass 指针本身。
 - 尚未完成：解决 `OSMetaClass::postModLoad` 的预链接数据/闭包故障，直到 `k60_usblog=2`
   的 CDC 能枚举并采集日志；也可尝试在 kext 初始化前提供另一条日志通道。参考
   `K60KeypadDeviceLib` 的音量上键仍是 PMIC PPID `0x18d`，与 unicorn 实测 TLMM GPIO6

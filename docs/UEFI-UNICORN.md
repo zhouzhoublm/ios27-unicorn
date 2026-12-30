@@ -140,6 +140,11 @@ payload 字节一致，并确认 payload 中有 kernel/ADT 标记。
   镜像配 256 字节 seed 则停在绿色画面。由此排除了“额外 root 或未闭合 closure”作为
   唯一原因，问题指向 prelink 工具的 C++/OSMetaClass 数据重定位或原生内核自身的
   C++ 初始化。
+- 再按参考仓库的 16 条数据 pairing（包括多个 `metaClass` 与 IOKit 共享键）注入
+  map 并用 `--fileset-map` 重跑：25 个 unresolved closure references 降到 10，但
+  上机仍是同一个 `OSMetaClass::postModLoad` panic（`ios27-paired-256-font.img`，
+  SHA-256 `72fe92e941a2d0c9d57ba9376ea2a38c76d668ba6b4be7132090e08ef51f4f5a`）。
+  USB CDC 日志仍未取得。
 
 ## 安全边界
 
