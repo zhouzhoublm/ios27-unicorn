@@ -5,13 +5,17 @@
 当前只保留 iOS 27.0.1 / 24A446 基线；更早的 iPadOS 18 → iOS 27 过程记录见
 [progress-iphone-ios27.md](progress-iphone-ios27.md)（截至 2026-12-22）。
 
-> 最新（2026-12-30 深夜）：已确认 `userdata` 中已有 24A446 根系统（run 日志与 OS/SystemOS 哈希匹配）；
-> APFS 13 个、存储/SHA1 4 个、AMFI 18 个 stub 已按**预链接最终符号地址**重绑。此前
-> `usblog21–31` 的部分绑定误用了 native kernel 的 `0x7…` 地址，均已作废，不得再上机；最终
-> 候选从 `usblog32` 开始。已在 payload ADT 的 `/chosen` 加入 APFS OS 卷 `root-matching`
-> （`IOMedia` + `IOPropertyMatch.UUID=C3A4D926-…`），boot args 保持 873 B / `debug=0x14a`。
-> 含 panic→USB flush→fastboot 复位路径的 `ios27-usblog32-256-font.img` 已排队，**尚未上机**；
-> 手机当前无 fastboot/ADB/COM，未写分区。详见下方最新段。
+> 最新（2026-12-31 凌晨）：已确认 `userdata` 中已有 24A446 根系统（run 日志与 OS/SystemOS 哈希匹配）；
+> APFS 13 个、存储/SHA1 4 个、AMFI 18 个 stub 已按**预链接最终符号地址**重绑。`usblog21–31`
+> 因新增绑定误用 native kernel 的 `0x7…` 地址已作废；从 `usblog32` 起地址正确。
+> **`usblog32` 真机已成功越过 `vfs_mountroot()`**：panic 栈到达 `IOSecureBSDRoot`，而该函数在
+> `bsd_init.c` 中只在 root mount 成功后调用；新的 panic 是挂载后
+> `IOSecureBSDRoot → waitForMatchingService → OSMetaClass::applyToInstances` 的
+> `>maxDepth @OSMetaClass.cpp:1118`。同时，panic 自动复位 trampoline 调用的
+> `k60_prime_restart` 在 panic 上下文取 `IORecursiveLock`，触发嵌套 panic。`usblog34`
+> 已把 `applyToInstances` 的 maxDepth 固定为 64、恢复原始 `kdp_machine_reboot_type`，
+> payload 改回 `debug=0x14e` 以保留 panic 屏；boot image SHA-256 `da5fe390…` 已排队，
+> 等待手机再次回到 fastboot 做真机验证。**整机启动/launchd 尚未验证，未写分区。**
 
 ## 2026-12-30 — 云端预链接/payload、unicorn UEFI 与 v4 启动镜像
 
@@ -354,20 +358,51 @@
     root-matching 取代。
   - `usblog32`（修正后的诊断候选：正确最终地址，APFS 13/13、存储/SHA1 4/4、AMFI 18、
     panic 自动复位、bypass、ADT root-matching、`debug=0x14a`；kernel `f2dc9b71…`、
-    payload `383b8e65…`、boot image `32923f31…`）已生成；当前队列为它，尚未上机。
+    payload `383b8e65…`、boot image `32923f31…`）已上机：00:25 第一次启动后 root mount
+    成功，随后在 `IOSecureBSDRoot` 的 `OSMetaClass::applyToInstances` `>maxDepth` 处
+    panic；panic 自动复位又因 `k60_prime_restart` 在 panic 上下文取 `IORecursiveLock`
+    触发嵌套 panic。00:39 runner 又用同一镜像 `usblog32` 启动了第 2 次（`attempts=2`
+    耗尽）。COM4 枚举但 `Open` 始终返回 `A device attached to the system is not functioning`
+    （GEN_FAILURE），因此没有新的 USB 日志；用户提供了 panic 屏文本。
   - `usblog33`（修正后的非 bypass 候选：从 `usblog32` 恢复 `_pong_ufs_ready` 原始 8 字节；
     kernel `41bdbcf…`、payload `5f4b3745…`、boot image `ae215fee…`）已生成，保留为最终
-    候选，**尚未入队**。
-- **panic 自动复位补丁（未上机验证）**：新增
+    候选，尚未入队；由于 `usblog32` 的 bypass 已证明能过 root mount，待 `usblog34`
+    验证新修正后再测试非 bypass。
+  - `usblog34`（诊断候选：在 `usblog32` 基础上修复 maxDepth + 撤掉自动复位；
+    kernel `cf88d576…`、payload `60413698…`、boot image `da5fe390…`、ADT `82c1f0f2…`；
+    boot args 873 B、仅 `debug=0x14e`，无 `rd=`/`boot-uuid=`/`rootdev=`）已生成并排队
+    （`attempts=1`），**尚未上机**。
+- **usblog32 根挂载成功与 `IOSecureBSDRoot` maxDepth 分析（真机）**：用户提供的 panic
+  反汇编栈为 `IOSecureBSDRoot+0x50 → waitForMatchingServiceWithToken+0x2d0 →
+  copyExistingServices+0x14c → OSMetaClass::applyToInstancesOfClassName+0xc4 →
+  OSMetaClass::applyToInstances+0x1dc → printInstanceCountsEv.cold.1 → panic`。XNU
+  `bsd_init.c:1040` 只在 `while (vfs_mountroot())` 成功后调用 `IOSecureBSDRoot`，因此
+  **`vfs_mountroot()` 已成功返回，NativeUfs/IOMedia/APFS/`root-matching` 的根挂载链已打通**；
+  panic 发生在挂载后的 `IOSecureBSDRoot` 等待 `IOPlatformExpert` 服务时。panic 文本是
+  `>maxDepth 0@OSMetaClass.cpp:1118`，但二进制字符串实际为 `">maxDepth @%s:%d"`，没有
+  打印 maxDepth 值；日志中的 `0` 只是 panic 附加字段，不能据此断定 `sDeepestClass=0`。
+  `applyToInstances` 从 `__ZL13sDeepestClass`（`0xc893500`）读取 `maxDepth`；`usblog34`
+  在 `0xb295118` 把 `ldr w26,[x8,#0x500]` 替换为 `mov w26,#0x40`（maxDepth=64），静态
+  反汇编已核对；仓库脚本为 `scripts/patch-ios27-osmetaclass-depth.py`。这是绕过深度
+  guard 的诊断补丁，**不证明** sDeepestClass 偏小的根因已
+  修复；若后续其他服务查询再触发或出现新的 panic，应回到 `OSMetaClass::postModLoad`
+  与各 kext 类注册路径查根因。`usblog34` 同时从 `usblog20` 原样恢复了
+  `kdp_machine_reboot_type` 的 60 字节（`0xab6dfe4` 处现为 `pacibsp` 原始入口），不再
+  启用自动复位 trampoline。
+- **panic 自动复位补丁（真机已证明不安全，usblog34 已撤销）**：新增
   `scripts/patch-ios27-panic-autoreset.py`，把 `kdp_machine_reboot_type`（`0xab6dfe4`）
   入口 60 字节替换为 trampoline：`bti c; stp x29,x30,[sp,#-0x10]!; mov x29,sp;
   bl k60_usblog_panic_flush; b k60_usblog_reset_to_fastboot`；`k60_usblog_panic_flush`
-  为 `0xae08124`，`k60_usblog_reset_to_fastboot` 为 `0xae093c8`。选这条路是因为
+ 为 `0xae08124`，`k60_usblog_reset_to_fastboot` 为 `0xae093c8`。选这条路是因为
   `IOPlatformExpert::haltRestart` 用认证指针 `braa x16,x17`（x17=`0xba5`）调用
   `PE_halt_restart`，直接写裸函数地址无法通过认证。`usblog22` 起的 payload 内
   `unixnu.toml` 已把 `debug=0x14e` 改为 `debug=0x14a`：去掉 `DB_NMI`，使 arm64 上
   `panicDebugging` 为 FALSE，panic 路径才会调用被替换的 `kdp_machine_reboot_type`。
-  该路径静态反汇编已核对，但**还没有任何真机证据**。
+  该路径在 `usblog32` 上真机触发了嵌套 panic：`k60_prime_restart` 在 panic 上下文调用
+  `IOMemoryDescriptor::createMappingInTask → IORecursiveLockLock`，触发
+  `Attempt to take mutex ... with preemption disabled @lock_mtx.c:184`，然后又递归进入
+  panic。`usblog34` 已把 `kdp_machine_reboot_type` 的 60 字节恢复为原始实现，并改回
+  `debug=0x14e`；在找到 panic-safe 的复位实现前不再启用该 trampoline。
 - **自动测试与复位说明**：本机已常驻 USB 日志捕获（自动重连、每次枚举生成独立日志）和
   fastboot 队列 runner（读取 `auto-boot-job.json`，手机在 fastboot 时执行 `fastboot boot`；
   ADB recovery 时可执行 `adb reboot bootloader`）。本机 runner 已支持：存在待启动 boot
@@ -376,8 +411,10 @@
   含 `DB_NMI`，arm64 上把 `panicDebugging` 设为 TRUE，panic 路径直接跳过
   `kdp_machine_reboot_type` 复位；同时 `PE_halt_restart` 仍为 NULL（`PongBootCapture::start`
   未被驱动调用），所以 panic 后停在 panic 屏、不会自动回 fastboot。`usblog22` 的 trampoline
-  是针对这条路径的未验证补丁；`usblog32` 继续携带它，手机恢复连接后 runner 会 `fastboot
-  boot` 当前队列镜像，但在此之前仍需一次物理重启。
+  是针对这条路径的未验证补丁；`usblog32` 的真机结果证明它会在 panic 上下文触发嵌套
+  panic。`usblog34` 已恢复原始 `kdp_machine_reboot_type` 并改回 `debug=0x14e`，因此
+  panic 后会停在屏幕，需物理重启；当前队列为 `usblog34`，手机回到 fastboot 后 runner
+  会自动 `fastboot boot`。
 
 ## 2026-12-29 — 单基线合并与 kernel-macos 流程
 
