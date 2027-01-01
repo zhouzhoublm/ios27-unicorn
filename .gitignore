@@ -60,3 +60,7 @@ build/
 # AOCI runtime state (baseline, ledger, transactions)
 .aoci/*
 !.aoci/config.json
+
+# 12S Pro local board backups (not part of the worktree)
+/board.before-*.toml
+/board.toml.before-*
