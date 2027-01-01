@@ -1,0 +1,18 @@
+--- a/osfmk/arm/machine_routines_apple.c
++++ b/osfmk/arm/machine_routines_apple.c
+@@ -249,6 +249,15 @@
+ #if HAS_PARAVIRTUALIZED_PAC
+ 	vmapple_pac_get_default_keys();
+ 	return vmapple_default_jop_pid;
++#elif defined(HAS_NATIVE_PAC) && HAS_NATIVE_PAC
++	/*
++	 * Native PAC shares one hardware key set across EL1 and EL0, so
++	 * jop_pid is never programmed into hardware; however, vm_shared_region
++	 * and vm_dyld_pager treat jop_key == 0 as "do not sign pointers".
++	 * Return a non-zero sentinel so arm64e default-shared-region processes
++	 * (including PID 1 /sbin/launchd) get authenticated pointers signed.
++	 */
++	return 1;
+ #else
+ 	return 0;
+ #endif /* HAS_PARAVIRTUALIZED_PAC */

@@ -1,0 +1,11 @@
+--- a/osfmk/kern/exception.c
++++ b/osfmk/kern/exception.c
+@@ -1045,7 +1045,7 @@
+ 	}
+ #ifdef MACH_BSD
+ 	/* Processes whose exceptions are dumped: launchd, plus the comma-separated names in sheng-exc-name. */
+-	char sheng_exc_names[96] = "SpringBoard,backboardd,devicerecoverytool";
++	char sheng_exc_names[96] = "SpringBoard,backboardd,devicerecoverytool,mobileactivationd";
+ 	PE_parse_boot_argn("sheng-exc-name", sheng_exc_names, sizeof(sheng_exc_names));
+ 	bool sheng_exc_match = false;
+ 	if (get_bsdtask_info(task)) {

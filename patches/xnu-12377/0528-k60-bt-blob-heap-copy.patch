@@ -1,0 +1,19 @@
+diff --git a/bsd/dev/qbt_k60.c b/bsd/dev/qbt_k60.c
+--- a/bsd/dev/qbt_k60.c
++++ b/bsd/dev/qbt_k60.c
+@@ -1391,7 +1391,14 @@ static int k60_bt_addon_load_blob(void) {
+         k60_addon_note("blob bad header", total, (uint64_t)count);
+         return -EINVAL;
+     }
+-    k60_addon_copy = k60_bt_blob;
++    /* On iOS 27 fileset kernels, _k60_bt_blob lives in __KLDDATA so it does not
++     * collide with retained __DATA_CONST segments. Snapshot into persistent heap
++     * during bsd_autoconf() before OSKext unloads __KLDDATA. */
++    uint8_t *copy = (uint8_t *)IOMallocData((size_t)k60_bt_blob_len);
++    if (!copy)
++        return -ENOMEM;
++    memcpy(copy, k60_bt_blob, (size_t)k60_bt_blob_len);
++    k60_addon_copy = copy;
+     k60_addon_bytes = (size_t)k60_bt_blob_len;
+     k60_addon_status = 0;
+     k60_addon_loaded("linked blob", (uint64_t)k60_addon_bytes,

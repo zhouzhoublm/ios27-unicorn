@@ -1,0 +1,13 @@
+--- a/bsd/dev/qbt_k60.c
++++ b/bsd/dev/qbt_k60.c
+@@ -1141,6 +1141,10 @@
+         return qbt_geni_resume(&k60.geni);
+     }
+     if (k60.gated) return 0;
++    /* Keep the UART clock and GPIO79 mux active while bluetoothd owns the
++     * Skywalk channel; repeated gate/ungate + qbt_geni_resume() cycles drop
++     * IBS wake bytes and hit -ETIMEDOUT during active pairing. */
++    if (k60.service) return -EBUSY;
+     uint64_t sequence = k60.rx_sequence;
+     int e = k60_quiesce();
+     if (e) return e;

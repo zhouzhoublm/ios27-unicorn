@@ -1,0 +1,107 @@
+--- a/bsd/kern/kern_xxx.c
++++ b/bsd/kern/kern_xxx.c
+@@ -110,6 +110,8 @@
+ #define K60_KEY_N (sizeof(k60_key_names) / sizeof(k60_key_names[0]))
+ static volatile uint32_t k60_key_execs[K60_KEY_N];
+ static volatile int k60_key_last_pid[K60_KEY_N];
++/* Run 44: SpringBoard pid, exported for the mach-send probe in ipc_kmsg.c. */
++volatile int k60_sb_pid;
+ static volatile uint32_t k60_key_exits[K60_KEY_N];
+ static volatile int k60_key_last_rv[K60_KEY_N];
+ static volatile uint32_t k60_key_last_ns[K60_KEY_N];
+@@ -171,6 +173,9 @@
+ 	if (idx >= 0) {
+ 		__atomic_fetch_add(&k60_key_execs[idx], 1, __ATOMIC_RELAXED);
+ 		k60_key_last_pid[idx] = pid;
++		if (idx == 0) {
++			k60_sb_pid = pid;
++		}
+ 	}
+ 	{
+ 		uint32_t slot = __atomic_fetch_add(&k60_exec_seq, 1, __ATOMIC_RELAXED);
+@@ -247,6 +252,57 @@
+ 			k60_sample_task_stacks(proc_task(pr), pid, k60_key_names[idxs[k]]);
+ 			proc_rele(pr);
+ 		}
++	}
++}
++
++/* Run 44: which mach messages does SpringBoard send, and who receives them?
++ * ipc_kmsg.c feeds this ring for SpringBoard's pid only.  Dumping it at the
++ * stack-sample points shows the last sends before the stall, and the running
++ * total tells us whether the sender kept trying or went silent. */
++struct k60_msg_rec {
++	uint32_t seq;
++	int      rpid;
++	int      msgid;
++};
++#define K60_MSG_RING_N 64
++#define K60_MSG_SHOW   32
++
++static struct k60_msg_rec k60_msg_ring[K60_MSG_RING_N];
++static volatile uint32_t k60_msg_seq;
++
++void
++k60_note_msgsend(int spid, int rpid, int msgid)
++{
++	uint32_t slot;
++	struct k60_msg_rec *rec;
++
++	if (spid <= 1 || spid != k60_sb_pid) {
++		return;
++	}
++	slot = __atomic_fetch_add(&k60_msg_seq, 1, __ATOMIC_RELAXED);
++	rec = &k60_msg_ring[slot % K60_MSG_RING_N];
++	rec->seq = slot + 1;
++	rec->rpid = rpid;
++	rec->msgid = msgid;
++}
++
++void
++k60_dump_msgsend_ring(void)
++{
++	uint32_t total = k60_msg_seq;
++	uint32_t n = total < K60_MSG_RING_N ? total : K60_MSG_RING_N;
++	uint32_t i;
++
++	if (n > K60_MSG_SHOW) {
++		n = K60_MSG_SHOW;
++	}
++	printf("K60-MSG-RING: sb_pid=%d total=%u showing=%u\n",
++	    k60_sb_pid, total, n);
++	for (i = 0; i < n; i++) {
++		uint32_t slot = (total - n + i) % K60_MSG_RING_N;
++		struct k60_msg_rec *r = &k60_msg_ring[slot];
++
++		printf("  M%u -> pid=%d id=0x%x\n", r->seq, r->rpid, r->msgid);
+ 	}
+ }
+ 
+--- a/osfmk/ipc/ipc_kmsg.c
++++ b/osfmk/ipc/ipc_kmsg.c
+@@ -5166,6 +5166,25 @@
+ 
+ 	port = hdr->msgh_remote_port;
+ 	assert(IP_VALID(port));
++
++	/*
++	 * Run 44 probe: record mach sends made by SpringBoard (pid tracked by
++	 * k60_track_exec).  Nothing is locked here, so it is safe to resolve the
++	 * destination port's receiver task.  Only SpringBoard's traffic is
++	 * recorded, so the extra work is paid once per send it makes.
++	 */
++	{
++		extern volatile int k60_sb_pid;
++		extern void k60_note_msgsend(int spid, int rpid, int msgid);
++		int k60_spid = task_pid(current_task());
++
++		if (k60_spid > 1 && k60_spid == k60_sb_pid) {
++			k60_note_msgsend(k60_spid,
++			    (int)ipc_port_get_receiver_task(port, NULL),
++			    (int)hdr->msgh_id);
++		}
++	}
++
+ 	ip_mq_lock(port);
+ 
+ 	/*

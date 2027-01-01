@@ -1,0 +1,13 @@
+diff --git a/scripts/unixnu/payload.py b/scripts/unixnu/payload.py
+--- a/scripts/unixnu/payload.py
++++ b/scripts/unixnu/payload.py
+@@ -28,7 +28,8 @@ def paths(ctx):
+ 
+ 
+ # DarwinBoot's command line buffer, minus the NUL terminator.
+-DARWIN_BOOT_LINE_MAX = 607
++# XNU 12377 / DarwinBootPkg BootArgs.h uses DARWIN_BOOT_LINE_LENGTH = 1024.
++DARWIN_BOOT_LINE_MAX = 1023
+ 
+ 
+ def check_args(arguments):

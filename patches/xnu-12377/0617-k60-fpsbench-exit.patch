@@ -1,0 +1,15 @@
+--- a/bsd/kern/kern_exit.c
++++ b/bsd/kern/kern_exit.c
+@@ -1661,6 +1661,12 @@
+ 	if (rv != 0) {
+ 		extern void k60_track_exit(int pid, const char *name, int rv, uint32_t ns, uint64_t code);
+ 		k60_track_exit(proc_getpid(p), proc_best_name(p), rv,
+ 		    exit_reason ? exit_reason->osr_namespace : 0,
+ 		    exit_reason ? exit_reason->osr_code : 0);
++		if (strnstr(proc_best_name(p), "K60Fps", 32)) {
++			printf("K60-FPS-EXIT: pid=%d rv=0x%x ns=%u code=0x%llx\n",
++			    proc_getpid(p), rv,
++			    exit_reason ? exit_reason->osr_namespace : 0,
++			    (unsigned long long)(exit_reason ? exit_reason->osr_code : 0));
++		}
+ 	}

@@ -1,0 +1,92 @@
+--- a/osfmk/console/video_console.c
++++ b/osfmk/console/video_console.c
+@@ -112,5 +112,10 @@
+ #define VC_CW (ISO_CHAR_WIDTH * vc_k60_sx)
+ #define VC_CH (ISO_CHAR_HEIGHT * vc_k60_sy)
++#define K60_VC_MAX_ROWS 96
++#define K60_VC_MAX_COLS 160
++static uint8_t k60_vc_ch[K60_VC_MAX_ROWS][K60_VC_MAX_COLS];
++static uint8_t k60_vc_attr[K60_VC_MAX_ROWS][K60_VC_MAX_COLS];
++static boolean_t k60_vc_grid_ready = FALSE;
+ #if defined(XNU_TARGET_OS_OSX)
+ #include "progress_meter_data.c"
+ #endif
+@@ -1387,6 +1393,14 @@
+ 		break;
+ 	}
+ 
++	if (k60_vc_grid_ready && which == 2 && scrreg_top < K60_VC_MAX_ROWS) {
++		unsigned int rlim = scrreg_bottom < K60_VC_MAX_ROWS ? scrreg_bottom : K60_VC_MAX_ROWS;
++		for (unsigned int r = scrreg_top; r < rlim; r++) {
++			memset(k60_vc_ch[r], ' ', K60_VC_MAX_COLS);
++			memset(k60_vc_attr[r], 0, K60_VC_MAX_COLS);
++		}
++	}
++
+ 	for (row = p; row < endp; row += rowlongs) {
+ 		for (col = 0; col < rowline; col++) {
+ 			*(row + col) = vc_color_back;
+@@ -1566,6 +1580,10 @@
+ 	unsigned int i, x, dx, dy;
+ 	uint32_t row[ISO_CHAR_WIDTH];
+ 
++	if (k60_vc_grid_ready && yy < K60_VC_MAX_ROWS && xx < K60_VC_MAX_COLS) {
++		k60_vc_ch[yy][xx] = ch;
++		k60_vc_attr[yy][xx] = (uint8_t)attrs;
++	}
+ 	if (vc_rendered_font) {
+ 		src = (uint32_t*)(vc_rendered_font + (ch * vc_rendered_char_size));
+ 	} else {
+@@ -1767,6 +1785,9 @@
+ 	if (!vinfo.v_depth) {
+ 		return;
+ 	}
++	if (vc_k60_sx > 1 || vc_k60_sy > 1) {
++		return;
++	}
+ 
+ 	where = (uint32_t*)(vinfo.v_baseaddr +
+ 	    (yy * VC_CH * vinfo.v_rowbytes) +
+@@ -1835,6 +1856,23 @@
+ 	if (!vinfo.v_depth) {
+ 		return;
+ 	}
++	if (k60_vc_grid_ready && vinfo.v_depth == 32 &&
++	    (vc_k60_sx > 1 || vc_k60_sy > 1) &&
++	    num > 0 && scrreg_bottom <= K60_VC_MAX_ROWS &&
++	    vinfo.v_columns <= K60_VC_MAX_COLS) {
++		unsigned int cols = vinfo.v_columns;
++		for (unsigned int r = scrreg_top; r < scrreg_bottom; r++) {
++			unsigned int src_r = r + (unsigned int)num;
++			for (unsigned int c = 0; c < cols; c++) {
++				uint8_t nch = (src_r < scrreg_bottom) ? k60_vc_ch[src_r][c] : ' ';
++				uint8_t nat = (src_r < scrreg_bottom) ? k60_vc_attr[src_r][c] : 0;
++				if (nch != k60_vc_ch[r][c] || nat != k60_vc_attr[r][c]) {
++					vc_paint_char_32_scaled(c, r, nch, nat);
++				}
++			}
++		}
++		return;
++	}
+ 
+ 	linelongs = vinfo.v_rowbytes * (VC_CH >> 2);
+ 	rowline = vinfo.v_rowbytes >> 2;
+@@ -2851,6 +2897,9 @@
+ 			vc_k60_sy = (unsigned int)scale;
+ 		}
+ 	}
++	memset(k60_vc_ch, ' ', sizeof(k60_vc_ch));
++	memset(k60_vc_attr, 0, sizeof(k60_vc_attr));
++	k60_vc_grid_ready = TRUE;
+ 	vinfo.v_rows = vinfo.v_height / VC_CH;
+ 	vinfo.v_columns = vinfo.v_width / VC_CW;
+ 	vinfo.v_rowscanbytes = ((vinfo.v_depth + 7) / 8) * vinfo.v_width;
+@@ -2942,7 +2991,7 @@
+ 			gc_acquired = TRUE;
+ 		} else {
+ 			if (makeMapping) {
+-#if HAS_UCNORMAL_MEM || APPLEVIRTUALPLATFORM || defined(PONG)
++#if 1
+ 				/*
+ 				 * Framebuffers would normally use VM_WIMG_RT, which
+ 				 * io_map doesn't support.  However this buffer is set up

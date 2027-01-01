@@ -1,0 +1,160 @@
+--- a/osfmk/ipc/mach_msg.c
++++ b/osfmk/ipc/mach_msg.c
+@@ -355,6 +355,18 @@
+ 		}
+ 	}
+ 
++	{
++		extern void k60_note_edr_reply(int rpid, int tid, int msgid,
++		    unsigned long long port);
++		int k60_rpid = task_pid(current_task());
++
++		if (k60_rpid > 1) {
++			k60_note_edr_reply(k60_rpid, (int)thread_tid(self),
++			    (int)ikm_header(kmsg)->msgh_id,
++			    (unsigned long long)ikm_header(kmsg)->msgh_remote_port);
++		}
++	}
++
+ #if IMPORTANCE_INHERITANCE
+ 
+ 	/* adopt/transform any importance attributes carried in the message */
+@@ -767,6 +779,44 @@
+ 		}
+ 	}
+ 
++	{
++		extern void k60_note_edr_send(int spid, int tid, int msgid,
++		    const char *body, int blen, unsigned long long port);
++		mach_msg_header_t *k60_ehdr = ikm_header(kmsg);
++		int k60_epid = task_pid(current_task());
++
++		if (k60_epid > 1 && k60_ehdr->msgh_local_port != 0) {
++			int k60_erpid = (int)ipc_port_get_receiver_task(
++			    k60_ehdr->msgh_remote_port, NULL);
++			if (k60_erpid == 1) {
++				mach_msg_size_t k60_kdata;
++				char *k60_ebody = (char *)ikm_udata_from_header(kmsg);
++				int k60_eblen;
++
++				if (k60_ehdr->msgh_bits & MACH_MSGH_BITS_COMPLEX) {
++					mach_msg_kbase_t *k60_kbase =
++					    mach_msg_header_to_kbase(k60_ehdr);
++					k60_kdata = (mach_msg_size_t)(sizeof(mach_msg_kbase_t) +
++					    k60_kbase->msgb_dsc_count *
++					    sizeof(mach_msg_kdescriptor_t));
++				} else {
++					k60_kdata = (mach_msg_size_t)sizeof(mach_msg_header_t);
++				}
++				k60_eblen = (int)k60_ehdr->msgh_size - (int)k60_kdata;
++				if (k60_eblen > 4096) {
++					k60_eblen = 4096;
++				}
++				if (k60_eblen > 0) {
++					k60_note_edr_send(k60_epid,
++					    (int)thread_tid(current_thread()),
++					    (int)k60_ehdr->msgh_id,
++					    k60_ebody, k60_eblen,
++					    (unsigned long long)k60_ehdr->msgh_local_port);
++				}
++			}
++		}
++	}
++
+ 	mr = ipc_kmsg_send(kmsg, options, msg_timeout);
+ 
+ 	if (k60_slot >= 0) {
+--- a/bsd/kern/kern_xxx.c
++++ b/bsd/kern/kern_xxx.c
+@@ -377,6 +377,91 @@
+ 	}
+ }
+ 
++/* Run 48 (EDR probe): watch bootstrap lookups/check-ins that name libEDR.
++ * The lookup request to launchd (pid 1) carries the service name inside the
++ * inline payload.  Scan the bounded inline body; log the first occurrences
++ * and watch the reply on the sender's reply port. */
++#define K60_EDR_N 16
++struct k60_edr_rec {
++	int      used;
++	int      pid;
++	int      tid;
++	int      msgid;
++	uint32_t seq;
++	unsigned long long port;
++};
++static struct k60_edr_rec k60_edr_rec[K60_EDR_N];
++static volatile uint32_t k60_edr_seq;
++
++static int
++k60_edr_has_name(const char *body, int blen)
++{
++	int i;
++
++	if (blen < 6) {
++		return 0;
++	}
++	for (i = 0; i + 6 <= blen; i++) {
++		if (body[i] == 'l' && body[i + 1] == 'i' && body[i + 2] == 'b' &&
++		    body[i + 3] == 'E' && body[i + 4] == 'D' && body[i + 5] == 'R') {
++			return 1;
++		}
++	}
++	return 0;
++}
++
++void
++k60_note_edr_send(int spid, int tid, int msgid, const char *body, int blen,
++    unsigned long long port)
++{
++	uint32_t s;
++	int i;
++
++	if (spid <= 1 || port == 0 || body == NULL || blen <= 0) {
++		return;
++	}
++	if (!k60_edr_has_name(body, blen)) {
++		return;
++	}
++	s = __atomic_fetch_add(&k60_edr_seq, 1, __ATOMIC_RELAXED);
++	if (s < 32) {
++		printf("K60-EDR: LOOKUP seq=%u pid=%d tid=%d id=0x%x blen=%d port=%08x\n",
++		    s + 1, spid, tid, msgid, blen, (uint32_t)port);
++	}
++	for (i = 0; i < K60_EDR_N; i++) {
++		if (k60_edr_rec[i].used == 0) {
++			k60_edr_rec[i].used = 1;
++			k60_edr_rec[i].pid = spid;
++			k60_edr_rec[i].tid = tid;
++			k60_edr_rec[i].msgid = msgid;
++			k60_edr_rec[i].seq = s + 1;
++			k60_edr_rec[i].port = port;
++			return;
++		}
++	}
++}
++
++void
++k60_note_edr_reply(int rpid, int tid, int msgid, unsigned long long port)
++{
++	int i;
++
++	if (rpid <= 1 || port == 0) {
++		return;
++	}
++	for (i = 0; i < K60_EDR_N; i++) {
++		if (k60_edr_rec[i].used == 1 &&
++		    k60_edr_rec[i].pid == rpid &&
++		    k60_edr_rec[i].port == port) {
++			k60_edr_rec[i].used = 2;
++			printf("K60-EDR: REPLY seq=%u pid=%d tid=%d reply_id=0x%x lookup_id=0x%x port=%08x\n",
++			    k60_edr_rec[i].seq, rpid, tid, msgid,
++			    k60_edr_rec[i].msgid, (uint32_t)port);
++			return;
++		}
++	}
++}
++
+ void
+ k60_dump_msgsend_ring(void)
+ {

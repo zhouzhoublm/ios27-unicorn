@@ -1,0 +1,23 @@
+--- a/bsd/kern/kern_mib.c
++++ b/bsd/kern/kern_mib.c
+@@ -734,10 +734,18 @@
+ 		sysctl_set_osenvironment(size, value);
+ 	}
+ 
+-	/* load ephemeral_storage */
++	/* load ephemeral_storage
++	 *
++	 * K60 boots the Data volume from a PackedRAMDisk, and the boot device tree
++	 * marks it ephemeral.  keybagd and usermanagerd then skip their initialization
++	 * ("DEVICE HAS EPHEMERAL DATA VOLUME, SKIP INIT"), leaving securityd without a
++	 * keybag; mobileactivationd's first keychain query then fails and the activation
++	 * data migration traps the daemon.  Report 0 over hw.ephemeral_storage so the
++	 * keybag and keychain come up for this boot (the RAM Data volume is still
++	 * discarded on reboot). */
+ 	if (kSuccess == SecureDTGetProperty(chosen, "ephemeral-storage", (void const **) &value, &size)) {
+ 		if (size == sizeof(uint32_t)) {
+-			ephemeral_storage = *(uint32_t const *)value;
++			ephemeral_storage = 0;
+ 			property_existence.ephemeral_storage = 1;
+ 		}
+ 	}

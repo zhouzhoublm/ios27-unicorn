@@ -1,0 +1,15 @@
+diff --git a/bsd/kern/kern_exec.c b/bsd/kern/kern_exec.c
+--- a/bsd/kern/kern_exec.c
++++ b/bsd/kern/kern_exec.c
+@@ -9379,6 +9379,11 @@
+ 		extern void k60_battery27_late_start(void);
+ 		k60_battery27_late_start();
+ #endif
++#if defined(XNU_K60_WIFI27) && XNU_K60_WIFI27
++		/* K60 iOS 27 QCA6490 Wi-Fi (gated on pong_wifi=1 k60_wifi_rsc=2). */
++		extern void pong_wifi_start_optional(void);
++		pong_wifi_start_optional();
++#endif
+ 	}
+ 	if (!error) native_gpu_addon_prepare(p, scratch);
+ 	if (!error) native_bt_runtime_prepare(p, scratch);

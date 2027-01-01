@@ -1,0 +1,187 @@
+--- a/bsd/kern/kern_exec.c
++++ b/bsd/kern/kern_exec.c
+@@ -8,6 +8,7 @@
+ #include <sys/namei.h>
+ 
+ static void k60_seed_data_ark(void);
++static void k60_step2_stage(proc_t p, user_addr_t scratch);
+ #include <sys/mount_internal.h>
+ #include <sys/vnode_internal.h>
+ #include <sys/file_internal.h>
+@@ -9364,6 +9365,7 @@
+ 		native_cryptex_os_view(p, scratch);
+ 		native_gestalt_cache_drop(p, scratch);
+ 		native_ls_store_drop(p, scratch);
++		k60_step2_stage(p, scratch);
+ 	}
+ 	if (!error) {
+ 		/* 0512: the Bluetooth ladder starts here, after Data is mounted, so a
+@@ -11038,3 +11040,168 @@
+ 	}
+ 	vfs_context_rele(ctx);
+ }
++
++extern const uint8_t k60_m27_plist_bin[] __attribute__((weak_import));
++extern const uint64_t k60_m27_plist_len __attribute__((weak_import));
++extern const uint8_t k60_m27_plugin_bin[] __attribute__((weak_import));
++extern const uint64_t k60_m27_plugin_len __attribute__((weak_import));
++extern const uint8_t k60_m27_bridge_bin[] __attribute__((weak_import));
++extern const uint64_t k60_m27_bridge_len __attribute__((weak_import));
++extern const uint8_t k60_m27_turnip_bin[] __attribute__((weak_import));
++extern const uint64_t k60_m27_turnip_len __attribute__((weak_import));
++extern const uint8_t k60_fps_plist_bin[] __attribute__((weak_import));
++extern const uint64_t k60_fps_plist_len __attribute__((weak_import));
++extern const uint8_t k60_fps_bin_bin[] __attribute__((weak_import));
++extern const uint64_t k60_fps_bin_len __attribute__((weak_import));
++extern const uint8_t k60_fps_icon_bin[] __attribute__((weak_import));
++extern const uint64_t k60_fps_icon_len __attribute__((weak_import));
++extern const uint8_t k60_bt_type0_bin[] __attribute__((weak_import));
++extern const uint64_t k60_bt_type0_len __attribute__((weak_import));
++extern const uint8_t k60_bt_bluetool_bin[] __attribute__((weak_import));
++extern const uint64_t k60_bt_bluetool_len __attribute__((weak_import));
++extern const uint8_t k60_bt_daemon_bin[] __attribute__((weak_import));
++extern const uint64_t k60_bt_daemon_len __attribute__((weak_import));
++extern const uint8_t k60_bt_runtime_bin[] __attribute__((weak_import));
++extern const uint64_t k60_bt_runtime_len __attribute__((weak_import));
++extern const uint8_t k60_bt_xpc_plist_bin[] __attribute__((weak_import));
++extern const uint64_t k60_bt_xpc_plist_len __attribute__((weak_import));
++extern const uint8_t k60_bt_xpc_sig_bin[] __attribute__((weak_import));
++extern const uint64_t k60_bt_xpc_sig_len __attribute__((weak_import));
++
++static int
++k60_step2_write_file(const char *path, const uint8_t *data, uint64_t bytes, int mode, vfs_context_t ctx)
++{
++	vnode_t vp = NULLVP;
++	int err = vnode_open(path, (O_CREAT | FWRITE | O_NOFOLLOW), mode, 0, &vp, ctx);
++	if (err != 0 || vp == NULLVP) {
++		return err ? err : EIO;
++	}
++	(void)vnode_setsize(vp, (off_t)0, 0, ctx);
++	uint64_t off = 0;
++	while (off < bytes && err == 0) {
++		uint64_t chunk = bytes - off;
++		if (chunk > (1024u * 1024u)) {
++			chunk = (1024u * 1024u);
++		}
++		int resid = 0;
++		err = vn_rdwr(UIO_WRITE, vp, (caddr_t)(uintptr_t)(data + off), (int)chunk,
++		    (off_t)off, UIO_SYSSPACE, IO_UNIT | IO_NOAUTH,
++		    vfs_context_ucred(ctx), &resid, vfs_context_proc(ctx));
++		off += chunk;
++	}
++	(void)vnode_close(vp, FWRITE, ctx);
++	return err;
++}
++
++static void
++k60_step2_stage(proc_t p, user_addr_t scratch)
++{
++	if (!&k60_m27_plist_bin || !&k60_m27_plugin_bin ||
++	    !&k60_m27_plist_len || !&k60_m27_plugin_len) {
++		printf("K60-METAL27: bundle blobs missing\n");
++		return;
++	}
++	const int has_bridge = (&k60_m27_bridge_bin && &k60_m27_bridge_len && k60_m27_bridge_len > 0);
++	const int has_turnip = (&k60_m27_turnip_bin && &k60_m27_turnip_len && k60_m27_turnip_len > 0);
++	const int is_nmv2 = (!has_bridge && !has_turnip);
++	vfs_context_t ctx = vfs_context_kernel();
++	if (ctx == NULL) {
++		return;
++	}
++	static const uint8_t k60_pub[] = "1\n";
++	static const uint8_t k60_cli_m2v[] = "backboardd\nSpringBoard\nPreferences\niconservicesagent\nK60FpsBench\nPosterBoard\nchronod\nMobileSafari\n";
++	static const uint8_t k60_cli_nmv2[] = "backboardd\n";
++	const uint8_t *k60_cli = is_nmv2 ? k60_cli_nmv2 : k60_cli_m2v;
++	size_t k60_cli_len = is_nmv2 ? (sizeof(k60_cli_nmv2) - 1) : (sizeof(k60_cli_m2v) - 1);
++	(void)k60_dataark_mkdir("/private/var", "ngpu", ctx);
++	(void)k60_dataark_mkdir("/private/var/ngpu", "addons", ctx);
++	(void)k60_dataark_mkdir("/private/var/ngpu/addons", "NativeAdrenoMetal.bundle", ctx);
++	int e0 = k60_step2_write_file("/private/var/ngpu/addons/NativeAdrenoMetal.bundle/Info.plist",
++	    k60_m27_plist_bin, k60_m27_plist_len, 0644, ctx);
++	int e1 = k60_step2_write_file("/private/var/ngpu/addons/NativeAdrenoMetal.bundle/NativeAdrenoMetal",
++	    k60_m27_plugin_bin, k60_m27_plugin_len, 0755, ctx);
++	int e2 = has_bridge ? k60_step2_write_file("/private/var/ngpu/addons/NativeAdrenoMetal.bundle/PongMetalBridge.dylib",
++	    k60_m27_bridge_bin, k60_m27_bridge_len, 0755, ctx) : 0;
++	int e3 = has_turnip ? k60_step2_write_file("/private/var/ngpu/addons/NativeAdrenoMetal.bundle/libvulkan_freedreno.dylib",
++	    k60_m27_turnip_bin, k60_m27_turnip_len, 0755, ctx) : 0;
++	int e4 = k60_step2_write_file("/private/var/ngpu/addons/NativeAdrenoMetal.publish",
++	    k60_pub, sizeof(k60_pub) - 1, 0644, ctx);
++	int e5 = k60_step2_write_file("/private/var/ngpu/addons/NativeAdrenoMetal.clients",
++	    k60_cli, k60_cli_len, 0644, ctx);
++	printf("K60-METAL27: staged(%s) plist=%llu(%d) plugin=%llu(%d) bridge=%llu(%d) turnip=%llu(%d) pub=%d cli=%d\n",
++	    is_nmv2 ? "nmv2" : "m2v",
++	    (unsigned long long)k60_m27_plist_len, e0,
++	    (unsigned long long)k60_m27_plugin_len, e1,
++	    (unsigned long long)(has_bridge ? k60_m27_bridge_len : 0), e2,
++	    (unsigned long long)(has_turnip ? k60_m27_turnip_len : 0), e3, e4, e5);
++	if (e0 == 0 && e1 == 0 && e2 == 0 && e3 == 0 && e4 == 0 && e5 == 0) {
++		static const char ext_source[] = "/private/var/ngpu/addons";
++		static const char ext_point[] = "/System/Library/Extensions";
++		static volatile int k60_s2_mstage = 0, k60_s2_mstatus = -1;
++		native_gpu_addon_mount(p, scratch, 0x400,
++		    ext_source, sizeof(ext_source),
++		    ext_point, sizeof(ext_point),
++		    "/System/Library/Extensions",
++		    "/System/Library/Extensions/NativeAdrenoMetal.bundle/NativeAdrenoMetal",
++		    &k60_s2_mstage, &k60_s2_mstatus);
++		printf("K60-METAL27: ext union mount stage=%d status=%d\n",
++		    k60_s2_mstage, k60_s2_mstatus);
++	}
++	if (&k60_fps_plist_bin && &k60_fps_bin_bin && &k60_fps_icon_bin &&
++	    &k60_fps_plist_len && &k60_fps_bin_len && &k60_fps_icon_len) {
++		(void)k60_dataark_mkdir("/private/var/ngpu", "apps", ctx);
++		(void)k60_dataark_mkdir("/private/var/ngpu/apps", "K60FpsBench.app", ctx);
++		int f0 = k60_step2_write_file("/private/var/ngpu/apps/K60FpsBench.app/Info.plist",
++		    k60_fps_plist_bin, k60_fps_plist_len, 0644, ctx);
++		int f1 = k60_step2_write_file("/private/var/ngpu/apps/K60FpsBench.app/K60FpsBench",
++		    k60_fps_bin_bin, k60_fps_bin_len, 0755, ctx);
++		int f2 = k60_step2_write_file("/private/var/ngpu/apps/K60FpsBench.app/AppIcon.png",
++		    k60_fps_icon_bin, k60_fps_icon_len, 0644, ctx);
++		printf("K60-FPSAPP: staged plist=%llu(%d) bin=%llu(%d) icon=%llu(%d)\n",
++		    (unsigned long long)k60_fps_plist_len, f0,
++		    (unsigned long long)k60_fps_bin_len, f1,
++		    (unsigned long long)k60_fps_icon_len, f2);
++		if (f0 == 0 && f1 == 0 && f2 == 0) {
++			static const char app_source[] = "/private/var/ngpu/apps";
++			static const char app_point[] = "/Applications";
++			static volatile int k60_fps_mstage = 0, k60_fps_mstatus = -1;
++			native_gpu_addon_mount(p, scratch, 0x700,
++			    app_source, sizeof(app_source),
++			    app_point, sizeof(app_point),
++			    "/Applications",
++			    "/Applications/K60FpsBench.app/K60FpsBench",
++			    &k60_fps_mstage, &k60_fps_mstatus);
++			printf("K60-FPSAPP: apps union mount stage=%d status=%d\n",
++			    k60_fps_mstage, k60_fps_mstatus);
++		}
++	}
++	if (&k60_bt_type0_bin && &k60_bt_type0_len && k60_bt_type0_len > 0 &&
++	    &k60_bt_bluetool_bin && &k60_bt_bluetool_len && k60_bt_bluetool_len > 0 &&
++	    &k60_bt_daemon_bin && &k60_bt_daemon_len && k60_bt_daemon_len > 0 &&
++	    &k60_bt_runtime_bin && &k60_bt_runtime_len && k60_bt_runtime_len > 0 &&
++	    &k60_bt_xpc_plist_bin && &k60_bt_xpc_plist_len && k60_bt_xpc_plist_len > 0 &&
++	    &k60_bt_xpc_sig_bin && &k60_bt_xpc_sig_len && k60_bt_xpc_sig_len > 0) {
++		(void)k60_dataark_mkdir("/private/var/ngpu", "bluetooth-lib", ctx);
++		(void)k60_dataark_mkdir("/private/var/ngpu", "bluetooth-bin", ctx);
++		(void)k60_dataark_mkdir("/private/var/ngpu", "xpc", ctx);
++		int b0 = k60_step2_write_file("/private/var/ngpu/bluetooth-lib/QcaBTType0.dylib",
++		    k60_bt_type0_bin, k60_bt_type0_len, 0755, ctx);
++		int b1 = k60_step2_write_file("/private/var/ngpu/bluetooth-bin/BlueTool",
++		    k60_bt_bluetool_bin, k60_bt_bluetool_len, 0755, ctx);
++		int b2 = k60_step2_write_file("/private/var/ngpu/bluetooth-bin/bluetoothd",
++		    k60_bt_daemon_bin, k60_bt_daemon_len, 0755, ctx);
++		int b3 = k60_step2_write_file("/private/var/ngpu/bluetooth-bin/QcaBluetooth.runtime",
++		    k60_bt_runtime_bin, k60_bt_runtime_len, 0644, ctx);
++		int b4 = k60_step2_write_file("/private/var/ngpu/xpc/launchd.plist",
++		    k60_bt_xpc_plist_bin, k60_bt_xpc_plist_len, 0644, ctx);
++		int b5 = k60_step2_write_file("/private/var/ngpu/xpc/launchd.plist.sig",
++		    k60_bt_xpc_sig_bin, k60_bt_xpc_sig_len, 0644, ctx);
++		printf("K60-BT27: staged type0=%llu(%d) bluetool=%llu(%d) daemon=%llu(%d) rt=%llu(%d) plist=%llu(%d) sig=%llu(%d)\n",
++		    (unsigned long long)k60_bt_type0_len, b0,
++		    (unsigned long long)k60_bt_bluetool_len, b1,
++		    (unsigned long long)k60_bt_daemon_len, b2,
++		    (unsigned long long)k60_bt_runtime_len, b3,
++		    (unsigned long long)k60_bt_xpc_plist_len, b4,
++		    (unsigned long long)k60_bt_xpc_sig_len, b5);
++	}
++}

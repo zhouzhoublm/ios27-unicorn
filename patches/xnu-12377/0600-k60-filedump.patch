@@ -1,0 +1,69 @@
+--- a/bsd/kern/kern_exec.c
++++ b/bsd/kern/kern_exec.c
+@@ -9100,4 +9100,66 @@
+ 	printf("K60-JOBDIR-END path=%s total=%d error=%d\n", path, total, error);
+ 	vnode_put(vp);
+ 	vfs_context_rele(ctx);
+ }
++void
++k60_dump_file(const char *path)
++{
++	vfs_context_t ctx = vfs_context_create(NULL);
++	vnode_t vp = NULLVP;
++	int error = vnode_lookup(path, 0, &vp, ctx);
++	char *buf = NULL;
++	int n = 0;
++	int off = 0;
++
++	if (error != 0 || vp == NULLVP) {
++		printf("K60-FILE %s lookup=%d\n", path, error);
++		if (vp != NULLVP) {
++			vnode_put(vp);
++		}
++		vfs_context_rele(ctx);
++		return;
++	}
++
++	buf = kalloc_data(4096, Z_WAITOK);
++	if (buf != NULL && VNOP_OPEN(vp, FREAD, ctx) == 0) {
++		UIO_STACKBUF(uio_buf, 1);
++		uio_t auio = uio_createwithbuffer(1, 0, UIO_SYSSPACE, UIO_READ,
++		    &uio_buf[0], sizeof(uio_buf));
++
++		if (auio != NULL) {
++			uio_addiov(auio, CAST_USER_ADDR_T(buf), 4096);
++			error = VNOP_READ(vp, auio, 0, ctx);
++			if (error == 0) {
++				n = 4096 - (int)uio_resid(auio);
++			}
++			uio_free(auio);
++		}
++		VNOP_CLOSE(vp, FREAD, ctx);
++	}
++	printf("K60-FILE %s rc=%d len=%d\n", path, error, n);
++	while (buf != NULL && off < n) {
++		char line[80];
++		int k = 0;
++		int row = n - off;
++		int i;
++
++		if (row > 32) {
++			row = 32;
++		}
++		for (i = 0; i < row; i++) {
++			static const char hexd[] = "0123456789abcdef";
++			unsigned char b = (unsigned char)buf[off + i];
++
++			line[k++] = hexd[(b >> 4) & 0xf];
++			line[k++] = hexd[b & 0xf];
++		}
++		line[k] = 0;
++		printf("K60-FB %s\n", line);
++		off += row;
++	}
++	if (buf != NULL) {
++		kfree_data(buf, 4096);
++	}
++	vnode_put(vp);
++	vfs_context_rele(ctx);
++}

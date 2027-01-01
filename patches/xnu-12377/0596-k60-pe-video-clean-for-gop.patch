@@ -1,0 +1,16 @@
+--- a/pexpert/arm/pe_init.c
++++ b/pexpert/arm/pe_init.c
+@@ -624,6 +624,13 @@
+ 			PE_state.video.v_display = 0;
+ 			PE_initialize_console(&PE_state.video, kPETextMode);
+ 			PE_initialize_console(NULL, kPEAcquireScreen);
++			/*
++			 * Restore clean physical GOP base address and primary display flag while
++			 * PE_state (__DATA_CONST) is still writable, so PE_current_console()
++			 * reports exact hardware GOP geometry to NativeLegacyDisplay::startHardware().
++			 */
++			PE_state.video.v_baseAddr &= ~1UL;
++			PE_state.video.v_display = 1;
+ 			return;
+ 		}
+ 	}

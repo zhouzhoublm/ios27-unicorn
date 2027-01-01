@@ -1,0 +1,27 @@
+--- a/bsd/dev/k60_usblog_reset.c
++++ b/bsd/dev/k60_usblog_reset.c
+@@ -115,13 +115,13 @@
+ void
+ k60_bootbar(unsigned rgb)
+ {
+-	unsigned long base = PE_state.video.v_baseAddr;
++	unsigned long base = PE_state.video.v_baseAddr & ~3UL;
+ 	unsigned long stride = PE_state.video.v_rowBytes;
+ 	unsigned long height = PE_state.video.v_height;
+ 	unsigned long width = PE_state.video.v_width;
+ 	vm_offset_t mapped;
+ 	unsigned long x, y;
+-	unsigned int *row;
++	volatile unsigned int *row;
+ 
+ 	if (base == 0 || stride == 0 || height == 0 || PE_state.video.v_depth < 32) {
+ 		kprintf("k60-bootbar: no usable framebuffer (base 0x%lx stride %lu depth %lu)\n",
+@@ -134,7 +134,7 @@
+ 		return;
+ 	}
+ 	for (y = 8; y < 72 && y < height; y++) {
+-		row = (unsigned int *)(mapped + y * stride);
++		row = (volatile unsigned int *)(mapped + y * stride);
+ 		for (x = 8; x < 72 && x < width; x++)
+ 			row[x] = (unsigned int)rgb;
+ 	}

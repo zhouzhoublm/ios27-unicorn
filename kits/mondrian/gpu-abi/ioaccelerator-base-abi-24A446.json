@@ -1,0 +1,26 @@
+{
+  "device": "iPhone17,2",
+  "build": "24A446",
+  "kernelcache_sha256": "fa07057bf34f33af1ec26681ad0c87c13e5aaa548a300740eddb0e92876e5f95",
+  "collection_slide": "0x0",
+  "iogpu_fileset": {
+    "text_vm": "0xfffffff00798f7d0",
+    "text_exec_vm": "0xfffffff00a01dd50",
+    "data_const_vm": "0xfffffff008292fe0",
+    "data_vm": "0xfffffff00b951d18"
+  },
+  "metaclass": "0xfffffff00b952818",
+  "instance_bytes": 136,
+  "vptr": "0xfffffff0082984a0",
+  "virtual_entries": 168,
+  "operational_overrides": [],
+  "metadata_overrides": [0, 1, 7],
+  "protected_compatible_constructor_aliases": [
+    "0xfffffff00a04e610",
+    "0xfffffff00a04e648"
+  ],
+  "nondeleting_destructor": "0xfffffff00a04e680",
+  "deleting_destructor_slot0": "0xfffffff00a04e688",
+  "get_meta_class": "0xfffffff00a04e6f0",
+  "evidence": "Derived directly from iPhone17,2 24A446 kernelcache.decompressed (sha256 fa07057b...). Static initializer at 0xfffffff00a0533ec constructs IOAcceleratorES::gMetaClass at 0xfffffff00b952818 with size 0x88 (136 B) and MetaClass vtable 0xfffffff0082979f8. Class vtable address point 0xfffffff0082984a0 has slot[0]=0xfffffff00a04e688 (div 0x3771), slot[1]=0xfffffff00a04e690 (div 0x56b7), slot[7]=0xfffffff00a04e6f0 (div 0xfffc). Both constructors (0xfffffff00a04e610, 0xfffffff00a04e648) start with bti c; pacibsp, call IOService::IOService(const OSMetaClass *), and install the signed vptr (DA, 0xcda1). Both destructors (0xfffffff00a04e680, 0xfffffff00a04e688) start with bti c and tail-call IOService::~IOService."
+}

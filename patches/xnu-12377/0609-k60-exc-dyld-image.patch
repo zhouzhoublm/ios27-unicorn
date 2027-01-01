@@ -1,0 +1,43 @@
+--- a/osfmk/kern/exception.c
++++ b/osfmk/kern/exception.c
+@@ -1101,6 +1101,40 @@
+ 				printf("sheng-exc: insn@pc-16 %08x %08x %08x %08x | %08x %08x %08x %08x\n",
+ 				    insn[0], insn[1], insn[2], insn[3], insn[4], insn[5], insn[6], insn[7]);
+ 			}
++			{
++				/* 0609: which image owns pc, from dyld_all_image_infos. */
++				struct k60_daii { uint32_t version; uint32_t count; uint64_t array; } k60_ai = {};
++				uint64_t k60_aia = (uint64_t)(uintptr_t)task->all_image_info_addr;
++
++				if (k60_aia != 0 &&
++				    copyin((user_addr_t)k60_aia, &k60_ai, sizeof(k60_ai)) == 0 &&
++				    k60_ai.count > 0 && k60_ai.count < 8192) {
++					uint64_t best = 0;
++					char bestpath[160] = {};
++					uint32_t i;
++
++					for (i = 0; i < k60_ai.count; i++) {
++						struct { uint64_t addr; uint64_t path; uint64_t mod; } ii = {};
++
++						if (copyin((user_addr_t)(k60_ai.array + (uint64_t)i * 24), &ii, sizeof(ii)) != 0) {
++							break;
++						}
++						if (ii.addr <= pc && ii.addr >= best) {
++							best = ii.addr;
++							bestpath[0] = 0;
++							if (ii.path != 0) {
++								size_t len = 0;
++
++								if (copyinstr((user_addr_t)ii.path, bestpath, sizeof(bestpath), &len) != 0) {
++									bestpath[0] = 0;
++								}
++							}
++						}
++					}
++					printf("sheng-exc: dyld ver=%u count=%u img=0x%llx off=0x%llx path=%s\n",
++					    k60_ai.version, k60_ai.count, best, pc - best, bestpath);
++				}
++			}
+ 			/* What the fault address maps to: physical page, managed DRAM or not, cache attributes. */
+ 			extern ppnum_t pmap_find_phys(pmap_t, addr64_t);
+ 			extern unsigned int pmap_cache_attributes(ppnum_t);

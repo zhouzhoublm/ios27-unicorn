@@ -1,0 +1,80 @@
+--- a/bsd/kern/kern_exec.c
++++ b/bsd/kern/kern_exec.c
+@@ -9073,6 +9073,77 @@
+ }
+ 
+ SYSCTL_PROC(_kern, OID_AUTO, is_mte_enabled,
+     CTLTYPE_INT | CTLFLAG_RD | CTLFLAG_LOCKED,
+     0, 0, sysctl_is_mte_enabled, "I", "Return whether MTE is enabled");
+ #endif /* HAS_MTE && (DEBUG || DEVELOPMENT) */
++
++void
++k60_list_launchdaemons(const char *path)
++{
++	vfs_context_t ctx = vfs_context_create(NULL);
++	vnode_t vp = NULLVP;
++	int error = vnode_lookup(path, 0, &vp, ctx);
++	int total = 0;
++
++	if (error != 0 || vp == NULLVP) {
++		printf("K60-JOBDIR path=%s lookup=%d\n", path, error);
++		vfs_context_rele(ctx);
++		return;
++	}
++
++	{
++		UIO_STACKBUF(uio_buf, 1);
++		char *rbuf = kalloc_data(4096, Z_WAITOK);
++		uio_t auio = NULL;
++
++		if (rbuf != NULL) {
++			auio = uio_createwithbuffer(1, 0, UIO_SYSSPACE, UIO_READ,
++			    &uio_buf[0], sizeof(uio_buf));
++		}
++		if (rbuf != NULL && auio != NULL && VNOP_OPEN(vp, FREAD, ctx) == 0) {
++			int eofflag = 0;
++
++			do {
++				int nentries = 0;
++				int used;
++				char *p;
++				char *end;
++
++				uio_reset(auio, uio_offset(auio), UIO_SYSSPACE, UIO_READ);
++				uio_addiov(auio, CAST_USER_ADDR_T(rbuf), 4096);
++				eofflag = 0;
++				error = VNOP_READDIR(vp, auio, 0, &eofflag, &nentries, ctx);
++				if (error != 0) {
++					break;
++				}
++				used = 4096 - (int)uio_resid(auio);
++				p = rbuf;
++				end = rbuf + used;
++				while (p + sizeof(struct dirent) <= end) {
++					struct dirent *dp = (struct dirent *)p;
++
++					if (dp->d_reclen == 0) {
++						break;
++					}
++					if (dp->d_ino != 0 && dp->d_namlen > 0) {
++						printf("K60-JOB %s/%s\n", path, dp->d_name);
++						total++;
++					}
++					p += dp->d_reclen;
++				}
++			} while (!eofflag);
++
++			VNOP_CLOSE(vp, FREAD, ctx);
++		}
++		if (auio != NULL) {
++			uio_free(auio);
++		}
++		if (rbuf != NULL) {
++			kfree_data(rbuf, 4096);
++		}
++	}
++
++	printf("K60-JOBDIR-END path=%s total=%d error=%d\n", path, total, error);
++	vnode_put(vp);
++	vfs_context_rele(ctx);
++}

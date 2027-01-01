@@ -1,0 +1,56 @@
+--- a/pexpert/arm/pe_init.c
++++ b/pexpert/arm/pe_init.c
+@@ -794,8 +794,7 @@
+ 	 * if the panic header pointer is bogus (e.g. someone stomped on it) then bail.
+ 	 */
+ 	if (!panic_info) {
+-		/* if this happens in development then blow up bigly */
+-		assert(panic_info);
++		/* K60 ADT has no pram panic region; avoid cascading nested asserts. */
+ 		return;
+ 	}
+ 
+--- a/osfmk/arm/model_dep.c
++++ b/osfmk/arm/model_dep.c
+@@ -948,6 +948,9 @@
+ 	 * and see your PC here, look down a few frames to see your
+ 	 * early-boot panic there.
+ 	 */
++	if (!panic_info) {
++		return;
++	}
+ 	while (!panic_info || panic_info->eph_panic_log_offset == 0) {
+ 		// rdar://87170225 (PanicHardening: audit panic code for naked spinloops)
+ 		// rdar://88094367 (Add test hooks for panic at different stages in XNU)
+--- a/osfmk/kern/debug.c
++++ b/osfmk/kern/debug.c
+@@ -1573,10 +1573,12 @@
+ 				paniclog_append_noflush("skipping local kernel core because core file could not be opened prior to panic (mode : 0x%x, error : 0x%x)\n",
+ 				    kdp_polled_corefile_mode(), kdp_polled_corefile_error());
+ #if defined(__arm64__)
+-				if (kdp_polled_corefile_mode() == kIOPolledCoreFileModeUnlinked) {
+-					panic_info->eph_panic_flags |= EMBEDDED_PANIC_HEADER_FLAG_COREFILE_UNLINKED;
++				if (panic_info) {
++					if (kdp_polled_corefile_mode() == kIOPolledCoreFileModeUnlinked) {
++						panic_info->eph_panic_flags |= EMBEDDED_PANIC_HEADER_FLAG_COREFILE_UNLINKED;
++					}
++					panic_info->eph_panic_flags |= EMBEDDED_PANIC_HEADER_FLAG_COREDUMP_FAILED;
+ 				}
+-				panic_info->eph_panic_flags |= EMBEDDED_PANIC_HEADER_FLAG_COREDUMP_FAILED;
+ 				paniclog_flush();
+ #else /* defined(__arm64__) */
+ 				if (panic_info->mph_panic_log_offset != 0) {
+--- a/osfmk/arm64/sleh.c
++++ b/osfmk/arm64/sleh.c
+@@ -2891,6 +2891,11 @@
+ 
+ 	COPYIN(get_saved_state_pc(state), (char *)&instr, sizeof(instr));
+ 
++	printf("K60-PACFAIL: kern=%d pc=0x%llx lr=0x%llx esr=0x%llx insn=0x%08x x16=0x%llx x17=0x%llx\n",
++	    PSR64_IS_KERNEL(get_saved_state_cpsr(state)) ? 1 : 0,
++	    (unsigned long long)get_saved_state_pc(state), (unsigned long long)get_saved_state_lr(state),
++	    (unsigned long long)esr, instr,
++	    (unsigned long long)state->ss_64.x[16], (unsigned long long)state->ss_64.x[17]);
+ 	if (PSR64_IS_KERNEL(get_saved_state_cpsr(state))) {
+ #define GENERIC_PAC_FAILURE_MSG_FMT "PAC failure from kernel with %s key"
+ #define AUTXX_MSG_FMT GENERIC_PAC_FAILURE_MSG_FMT " while authing %s"

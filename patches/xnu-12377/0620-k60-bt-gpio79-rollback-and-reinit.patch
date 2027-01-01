@@ -1,0 +1,51 @@
+--- a/bsd/dev/qbt_k60.c
++++ b/bsd/dev/qbt_k60.c
+@@ -1166,6 +1166,8 @@
+     k60_arm_rx_wake();
+     if (k60_rx_wake_pending()) {
+         k60_disarm_rx_wake();
++        k60_uart_pins_active();
++        IODelay(10);
+         (void)qbt_geni_resume(&k60.geni);
+         return -EBUSY;
+     }
+@@ -1182,6 +1184,8 @@
+     if (k60_serial_clock(false)) {
+         k60.gated = false;
+         k60_disarm_rx_wake();
++        k60_uart_pins_active();
++        IODelay(10);
+         (void)qbt_geni_resume(&k60.geni);
+         return -EIO;
+     }
+@@ -2241,8 +2245,28 @@
+     for (;;) {
+         uint32_t command = __atomic_exchange_n(&k60.power_request, 0u, __ATOMIC_ACQ_REL);
+         if (command) {
+-            e = command == 1 ? k60_bt_power_on() : k60_bt_power_off();
+-            if (e && command == 1) (void)k60_bt_power_off();
++            if (command == 1) {
++                if (!k60.powered) {
++                    e = k60_bt_power_on();
++#ifdef KERNEL
++                    if (!e) e = k60_bt_local_address(k60.address);
++#else
++                    if (!e) e = -ENOENT;
++#endif
++                    if (!e && !k60.no_boot) {
++                        k60_log(NULL, 1, "full: qbt_boot enter");
++                        e = qbt_boot(k60.core, K60_BT_RUN_BAUD, k60.address);
++                        char done[96];
++                        snprintf(done, sizeof(done), "full: qbt_boot returned e=%d", e);
++                        k60_log(NULL, 1, done);
++                    }
++                    if (e) (void)k60_bt_power_off();
++                } else {
++                    e = 0;
++                }
++            } else {
++                e = k60_bt_power_off();
++            }
+             k60_power_result(command == 1, e);
+         }
+         if (k60.powered) {

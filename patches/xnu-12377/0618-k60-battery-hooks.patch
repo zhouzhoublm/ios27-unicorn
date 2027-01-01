@@ -1,0 +1,32 @@
+diff --git a/bsd/kern/bsd_init.c b/bsd/kern/bsd_init.c
+--- a/bsd/kern/bsd_init.c
++++ b/bsd/kern/bsd_init.c
+@@ -1334,6 +1334,12 @@
+ 	if (result == KERN_SUCCESS) {
+ 		extern void qbt_k60_start(void);
+ 		qbt_k60_start();
++#if defined(XNU_K60_BATTERY) && XNU_K60_BATTERY
++		/* K60 iOS 27 ADSP PAS1 + physical battery: snapshot __KLDDATA carrier
++		 * blob before OSKext unloads __KLDDATA; worker waits for K60DATA. */
++		extern void k60_battery27_arm(void);
++		k60_battery27_arm();
++#endif
+ 		/* K60 iOS 27: start source-built storage (NativeUfs) before USB log
+ 		 * takeover so Apps SMMUv2 stream 0xe0 is configured before K60 USBLOG
+ 		 * touches the shared SMMU. Fail-closed unless native-source-storage=1. */
+diff --git a/bsd/kern/kern_exec.c b/bsd/kern/kern_exec.c
+--- a/bsd/kern/kern_exec.c
++++ b/bsd/kern/kern_exec.c
+@@ -9373,6 +9373,12 @@
+ 		 * image booted with k60bt=1 pong_bt_late=1. */
+ 		extern void qbt_k60_late_start(void);
+ 		qbt_k60_late_start();
++#if defined(XNU_K60_BATTERY) && XNU_K60_BATTERY
++		/* K60 iOS 27 ADSP PAS1 + physical battery late release: runs after
++		 * K60DATA is mounted (CDC console active, Touch TCS3 complete). */
++		extern void k60_battery27_late_start(void);
++		k60_battery27_late_start();
++#endif
+ 	}
+ 	if (!error) native_gpu_addon_prepare(p, scratch);
+ 	if (!error) native_bt_runtime_prepare(p, scratch);

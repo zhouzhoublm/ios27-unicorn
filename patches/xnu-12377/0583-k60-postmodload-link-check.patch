@@ -1,0 +1,30 @@
+--- a/libkern/c++/OSMetaClass.cpp
++++ b/libkern/c++/OSMetaClass.cpp
+@@ -61,6 +61,7 @@
+ #include <kern/host.h>
+ #include <mach/mach_interface.h>
+ #include <stddef.h>
++extern uint64_t kvtophys(vm_offset_t va);
+ 
+ #if PRAGMA_MARK
+ #pragma mark Macros
+@@ -897,8 +898,19 @@
+ 					result = kOSMetaClassDuplicateClass;
+ 					break;
+ 				}
++				const OSMetaClass *prev = me;
+ 				unsigned int depth = 1;
+ 				while ((me = me->superClassLink)) {
++				        uintptr_t mv = (uintptr_t)me;
++				        if ((mv & 7) || mv < 0xfffffff000000000ULL ||
++				            !kvtophys((vm_offset_t)mv) || !kvtophys((vm_offset_t)(mv + 0x18)) ||
++				            depth > 64) {
++				                panic("K60SUPER %s %s d=%u p=%p m=%p",
++				                    sStalled->kextIdentifier,
++				                    (const char *)sStalled->classes[i]->className,
++				                    depth, prev, me);
++				        }
++				        prev = me;
+ 				        depth++;
+ 				}
+ 				if (depth > sDeepestClass) {

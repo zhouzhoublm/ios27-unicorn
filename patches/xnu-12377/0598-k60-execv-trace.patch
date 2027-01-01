@@ -1,0 +1,32 @@
+--- a/bsd/kern/kern_exec.c
++++ b/bsd/kern/kern_exec.c
+@@ -4343,7 +4343,14 @@
+ 	int error, sig;
+ 	int is_64 = IS_64BIT_PROCESS(p);
+ 	struct vfs_context context;
+ 	struct user__posix_spawn_args_desc px_args = {};
++	{
++		char k60_spawn_path[160];
++		size_t k60_spawn_len = 0;
++		if (copyinstr(uap->path, k60_spawn_path, sizeof(k60_spawn_path), &k60_spawn_len) == 0) {
++			printf("K60-SPAWN pid=%d %s\n", proc_getpid(p), k60_spawn_path);
++		}
++	}
+ 	struct _posix_spawnattr px_sa = {};
+ 	_posix_spawn_file_actions_t px_sfap = NULL;
+ 	_posix_spawn_port_actions_t px_spap = NULL;
+@@ -5986,7 +5986,14 @@
+ 	struct __mac_execve_args muap;
+ 	int err;
+ 
+ 	memoryshot(DBG_VM_EXECVE, DBG_FUNC_NONE);
++	{
++		char k60_execv_path[160];
++		size_t k60_execv_len = 0;
++		if (copyinstr(uap->fname, k60_execv_path, sizeof(k60_execv_path), &k60_execv_len) == 0) {
++			printf("K60-EXECV pid=%d %s\n", proc_getpid(p), k60_execv_path);
++		}
++	}
+ 
+ 	muap.fname = uap->fname;
+ 	muap.argp = uap->argp;

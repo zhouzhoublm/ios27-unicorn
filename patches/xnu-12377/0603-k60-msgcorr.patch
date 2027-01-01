@@ -1,0 +1,230 @@
+--- a/bsd/kern/kern_xxx.c
++++ b/bsd/kern/kern_xxx.c
+@@ -255,63 +255,100 @@
+ 	}
+ }
+ 
+-/* Run 45: attribute every recorded send to its thread, and record the receive
+- * direction too.  One shared sequence counter keeps the two directions in real
+- * order, so the thread blocked in a synchronous XPC can be matched to the exact
+- * message it sent, and the peer's reply (or its absence) becomes visible.
+- * ipc_kmsg.c / mach_msg.c feed this ring for SpringBoard's pid only. */
++/* Run 46: correlate sends with their reply ports, record the send return code,
++ * and print the first bytes of messages sent to launchd, so a bootstrap lookup
++ * reveals the service name.  mach_msg.c feeds this for SpringBoard's pid only. */
+ struct k60_msg_rec {
+ 	uint32_t seq;
+-	int      dir;   /* 0 = SpringBoard sent, 1 = SpringBoard received */
+-	int      pid;   /* peer pid for sends; 0 for receives (sender unknown) */
+-	int      tid;   /* sender thread for sends; receiving thread for receives */
++	int      dir;      /* 0 = SpringBoard sent, 1 = SpringBoard received */
++	int      pid;      /* peer pid for sends; 0 for receives */
++	int      tid;
+ 	int      msgid;
++	int      rc;       /* ipc_kmsg_send() return code (sends only) */
++	uint32_t port;     /* OUT: reply port; IN: destination port (low 32 bits) */
+ };
+ 
+ #define K60_MSG_RING_N 128
+-#define K60_MSG_SHOW   40
++#define K60_MSG_SHOW   64
++#define K60_MSG_BODY_N 24
+ 
+ static struct k60_msg_rec k60_msg_ring[K60_MSG_RING_N];
+ static volatile uint32_t k60_msg_seq;
+ static volatile uint32_t k60_msg_out_total;
+ static volatile uint32_t k60_msg_in_total;
+-
+-void
+-k60_note_msgsend(int spid, int rpid, int tid, int msgid)
+-{
+-	uint32_t slot;
++static volatile uint32_t k60_msg_body_prints;
++
++int
++k60_note_msgsend(int spid, int rpid, int tid, int msgid,
++    unsigned long long reply_port, const char *body, int blen)
++{
++	uint32_t s;
+ 	struct k60_msg_rec *rec;
+ 
+ 	if (spid <= 1 || spid != k60_sb_pid) {
+-		return;
+-	}
+-	slot = __atomic_fetch_add(&k60_msg_seq, 1, __ATOMIC_RELAXED);
++		return -1;
++	}
++	s = __atomic_fetch_add(&k60_msg_seq, 1, __ATOMIC_RELAXED);
+ 	__atomic_fetch_add(&k60_msg_out_total, 1, __ATOMIC_RELAXED);
+-	rec = &k60_msg_ring[slot % K60_MSG_RING_N];
+-	rec->seq = slot + 1;
++	rec = &k60_msg_ring[s % K60_MSG_RING_N];
++	rec->seq = s + 1;
+ 	rec->dir = 0;
+ 	rec->pid = rpid;
+ 	rec->tid = tid;
+ 	rec->msgid = msgid;
+-}
+-
+-void
+-k60_note_msgrecv(int rpid, int tid, int msgid)
+-{
+-	uint32_t slot;
++	rec->rc = 0x7fffffff;
++	rec->port = (uint32_t)reply_port;
++
++	if (rpid == 1 && body != NULL && blen > 0) {
++		uint32_t n = __atomic_fetch_add(&k60_msg_body_prints, 1,
++		    __ATOMIC_RELAXED);
++
++		if (n < K60_MSG_BODY_N) {
++			char line[64];
++			int i;
++			int lim = blen > 48 ? 48 : blen;
++
++			for (i = 0; i < lim; i++) {
++				unsigned char c = (unsigned char)body[i];
++
++				line[i] = (c >= 0x20 && c < 0x7f) ? (char)c : '.';
++			}
++			line[lim] = 0;
++			printf("K60-MSGBODY id=0x%x tid=%d len=%d [%s]\n",
++			    msgid, tid, lim, line);
++		}
++	}
++	return (int)(s % K60_MSG_RING_N);
++}
++
++void
++k60_note_send_rc(int slot, int rc)
++{
++	if (slot < 0 || slot >= K60_MSG_RING_N) {
++		return;
++	}
++	k60_msg_ring[slot].rc = rc;
++}
++
++void
++k60_note_msgrecv(int rpid, int tid, int msgid, unsigned long long remote_port)
++{
++	uint32_t s;
+ 	struct k60_msg_rec *rec;
+ 
+ 	if (rpid <= 1 || rpid != k60_sb_pid) {
+ 		return;
+ 	}
+-	slot = __atomic_fetch_add(&k60_msg_seq, 1, __ATOMIC_RELAXED);
++	s = __atomic_fetch_add(&k60_msg_seq, 1, __ATOMIC_RELAXED);
+ 	__atomic_fetch_add(&k60_msg_in_total, 1, __ATOMIC_RELAXED);
+-	rec = &k60_msg_ring[slot % K60_MSG_RING_N];
+-	rec->seq = slot + 1;
++	rec = &k60_msg_ring[s % K60_MSG_RING_N];
++	rec->seq = s + 1;
+ 	rec->dir = 1;
+ 	rec->pid = 0;
+ 	rec->tid = tid;
+ 	rec->msgid = msgid;
++	rec->rc = 0;
++	rec->port = (uint32_t)remote_port;
+ }
+ 
+ void
+@@ -330,8 +367,13 @@
+ 		uint32_t slot = (total - n + i) % K60_MSG_RING_N;
+ 		struct k60_msg_rec *r = &k60_msg_ring[slot];
+ 
+-		printf("  %c%u pid=%d tid=%d id=0x%x\n",
+-		    r->dir ? 'I' : 'O', r->seq, r->pid, r->tid, r->msgid);
++		if (r->dir == 0) {
++			printf("  O%u pid=%d tid=%d id=0x%x rc=0x%x port=%08x\n",
++			    r->seq, r->pid, r->tid, r->msgid, r->rc, r->port);
++		} else {
++			printf("  I%u tid=%d id=0x%x port=%08x\n",
++			    r->seq, r->tid, r->msgid, r->port);
++		}
+ 	}
+ }
+ 
+--- a/osfmk/ipc/ipc_kmsg.c
++++ b/osfmk/ipc/ipc_kmsg.c
+@@ -5173,19 +5173,6 @@
+ 	 * destination port's receiver task.  Only SpringBoard's traffic is
+ 	 * recorded, so the extra work is paid once per send it makes.
+ 	 */
+-	{
+-		extern volatile int k60_sb_pid;
+-		extern void k60_note_msgsend(int spid, int rpid, int tid, int msgid);
+-		int k60_spid = task_pid(current_task());
+-
+-		if (k60_spid > 1 && k60_spid == k60_sb_pid) {
+-			k60_note_msgsend(k60_spid,
+-			    (int)ipc_port_get_receiver_task(port, NULL),
+-			    (int)thread_tid(current_thread()),
+-			    (int)hdr->msgh_id);
+-		}
+-	}
+-
+ 	ip_mq_lock(port);
+ 
+ 	/*
+--- a/osfmk/ipc/mach_msg.c
++++ b/osfmk/ipc/mach_msg.c
+@@ -344,12 +344,14 @@
+ 	 */
+ 	{
+ 		extern volatile int k60_sb_pid;
+-		extern void k60_note_msgrecv(int rpid, int tid, int msgid);
++		extern void k60_note_msgrecv(int rpid, int tid, int msgid,
++			    unsigned long long remote_port);
+ 		int k60_pid = task_pid(current_task());
+ 
+ 		if (k60_pid > 1 && k60_pid == k60_sb_pid) {
+ 			k60_note_msgrecv(k60_pid, (int)thread_tid(self),
+-			    (int)ikm_header(kmsg)->msgh_id);
++			    (int)ikm_header(kmsg)->msgh_id,
++			    (unsigned long long)ikm_header(kmsg)->msgh_remote_port);
+ 		}
+ 	}
+ 
+@@ -737,7 +739,41 @@
+ 		return mr;
+ 	}
+ 
++	int k60_slot = -1;
++	{
++		extern volatile int k60_sb_pid;
++		extern int k60_note_msgsend(int spid, int rpid, int tid, int msgid,
++		    unsigned long long reply_port, const char *body, int blen);
++		mach_msg_header_t *k60_hdr = ikm_header(kmsg);
++		int k60_spid = task_pid(current_task());
++
++		if (k60_spid > 1 && k60_spid == k60_sb_pid) {
++			char *k60_body = (char *)k60_hdr + sizeof(mach_msg_header_t);
++			int k60_blen = (int)k60_hdr->msgh_size -
++			    (int)sizeof(mach_msg_header_t);
++
++			if (k60_blen < 0) {
++				k60_blen = 0;
++			}
++			if (k60_blen > 48) {
++				k60_blen = 48;
++			}
++			k60_slot = k60_note_msgsend(k60_spid,
++			    (int)ipc_port_get_receiver_task(k60_hdr->msgh_remote_port, NULL),
++			    (int)thread_tid(current_thread()),
++			    (int)k60_hdr->msgh_id,
++			    (unsigned long long)k60_hdr->msgh_local_port,
++			    k60_body, k60_blen);
++		}
++	}
++
+ 	mr = ipc_kmsg_send(kmsg, options, msg_timeout);
++
++	if (k60_slot >= 0) {
++		extern void k60_note_send_rc(int slot, int rc);
++
++		k60_note_send_rc(k60_slot, (int)mr);
++	}
+ 
+ 	if (mr != MACH_MSG_SUCCESS) {
+ 		mr |= mach_msg_receive_pseudo(kmsg, send_uctx, options, space, map);

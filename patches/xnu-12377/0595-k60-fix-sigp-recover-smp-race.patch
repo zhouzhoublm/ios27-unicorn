@@ -1,0 +1,27 @@
+--- a/osfmk/arm/cpu_common.c
++++ b/osfmk/arm/cpu_common.c
+@@ -416,9 +416,13 @@
+ bool
+ sheng_sigp_recover(cpu_data_t *target_proc)
+ {
++	extern _Atomic uint64_t ml_cpu_up_processors;
+ 	if ((os_atomic_load(&target_proc->cpu_flags, relaxed) & (InitState | StartedState)) != (InitState | StartedState)) {
+ 		return false;
+ 	}
++	if ((os_atomic_load(&ml_cpu_up_processors, acquire) & (1ULL << target_proc->cpu_number)) == 0) {
++		return false;
++	}
+ 	os_atomic_andnot(&target_proc->cpu_signal, SIGPdisabled, acq_rel);
+ 	os_atomic_inc(&sheng_sigp_recovered, relaxed);
+ 	return true;
+--- a/osfmk/arm64/machine_routines.c
++++ b/osfmk/arm64/machine_routines.c
+@@ -774,7 +774,7 @@
+ 
+ 	assert(!bit_test(os_atomic_load(&ml_cpu_up_processors, relaxed), cpu_data_ptr->cpu_number));
+ 
+-	atomic_bit_set(&ml_cpu_up_processors, cpu_data_ptr->cpu_number, memory_order_relaxed);
++	atomic_bit_set(&ml_cpu_up_processors, cpu_data_ptr->cpu_number, memory_order_release);
+ }
+ 
+ /*

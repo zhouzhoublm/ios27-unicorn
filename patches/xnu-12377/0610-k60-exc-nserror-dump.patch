@@ -1,0 +1,148 @@
+--- a/osfmk/kern/exception.c
++++ b/osfmk/kern/exception.c
+@@ -198,6 +198,117 @@
+ unsigned long c_thr_exc_raise_state_id = 0;
+ unsigned long c_thr_exc_raise_backtrace = 0;
+ 
++/* 0611: mobileactivationd aborts with a NSError whose description is not in the
++ * serial log.  Print the UTF-8 text behind the candidate objects at the trap, in
++ * chunks (the description can be ~800 bytes), skipping leading NULs that
++ * CFString buffers can carry. */
++static void
++k60_dump_text(uint64_t addr, size_t len, const char *tag)
++{
++	char c[65];
++	size_t off = 0;
++
++	if (addr < 0x100000000ULL || addr > 0x00007fffffffffffULL ||
++	    len == 0 || len > 4096) {
++		return;
++	}
++	while (off < len) {
++		size_t n = len - off;
++		size_t i;
++		int stop = 0;
++
++		if (n > 64) {
++			n = 64;
++		}
++		if (copyin((user_addr_t)(addr + off), c, n) != 0) {
++			return;
++		}
++		for (i = 0; i < n; i++) {
++			if (c[i] == 0) {
++				stop = 1;
++				break;
++			}
++			if (c[i] < 0x20 || c[i] >= 0x7f) {
++				c[i] = '.';
++			}
++		}
++		c[i] = 0;
++		printf("K60-TEXT %s +%zu [%s]\n", tag, off, c);
++		if (stop) {
++			break;
++		}
++		off += n;
++	}
++}
++
++static void
++k60_dump_cfobj(uint64_t obj, const char *tag)
++{
++	uint64_t q[4] = {};
++
++	if (obj < 0x100000000ULL || obj > 0x00007fffffffffffULL) {
++		return;
++	}
++	if (copyin((user_addr_t)obj, q, sizeof(q)) != 0) {
++		return;
++	}
++	printf("K60-OBJ %s obj=0x%llx data=0x%llx len=%llu\n", tag,
++	    (unsigned long long)obj, (unsigned long long)q[2],
++	    (unsigned long long)q[3]);
++	if (q[3] > 0 && q[3] < 4096 && q[2] >= 0x100000000ULL &&
++	    q[2] <= 0x00007fffffffffffULL) {
++		unsigned char z = 0;
++		size_t off = 0;
++
++		if (copyin((user_addr_t)q[2], &z, 1) == 0 && z == 0) {
++			off = 1;
++		}
++		if ((size_t)q[3] > off) {
++			k60_dump_text(q[2] + off, (size_t)q[3] - off, tag);
++		}
++	}
++}
++
++static void
++k60_dump_qwords(uint64_t obj, const char *tag)
++{
++	uint64_t q[8] = {};
++	unsigned i;
++
++	if (obj < 0x100000000ULL || obj > 0x00007fffffffffffULL) {
++		return;
++	}
++	if (copyin((user_addr_t)obj, q, sizeof(q)) != 0) {
++		return;
++	}
++	printf("K60-QW %s obj=0x%llx:", tag, (unsigned long long)obj);
++	for (i = 0; i < 8; i++) {
++		printf(" %llx", (unsigned long long)q[i]);
++	}
++	printf("\n");
++}
++
++static void
++k60_dump_objfields(uint64_t obj, const char *tag)
++{
++	uint64_t q[8] = {};
++	char sub[20];
++	unsigned i;
++
++	if (obj < 0x100000000ULL || obj > 0x00007fffffffffffULL) {
++		return;
++	}
++	if (copyin((user_addr_t)obj, q, sizeof(q)) != 0) {
++		return;
++	}
++	for (i = 1; i < 8; i++) {
++		if (q[i] >= 0x100000000ULL && q[i] <= 0x00007fffffffffffULL) {
++			snprintf(sub, sizeof(sub), "%sf%u", tag, i);
++			k60_dump_cfobj(q[i], sub);
++		}
++	}
++}
++
+ /* forward declarations */
+ kern_return_t exception_deliver(
+ 	thread_t                thread,
+@@ -1142,6 +1253,27 @@
+ 			ppnum_t pn = pmap_find_phys(get_task_pmap(task), get_saved_state_far(ss));
+ 			printf("sheng-exc: far page 0x%x managed=%d wimg=0x%x\n", pn, pn ? pmap_valid_page(pn) : -1,
+ 			    pn ? pmap_cache_attributes(pn) : 0);
++			if (exception == 6 && get_bsdtask_info(task) &&
++			    strcmp(proc_best_name(get_bsdtask_info(task)), "mobileactivationd") == 0) {
++				uint64_t k60_x1 = get_saved_state_reg(ss, 1);
++				char k60_x1s[200] = {};
++				size_t k60_x1l = 0;
++
++				if (k60_x1 > 0x100000000ULL && k60_x1 < 0x00007fffffffffffULL &&
++				    copyinstr((user_addr_t)k60_x1, k60_x1s, sizeof(k60_x1s), &k60_x1l) == 0) {
++					printf("K60-X1STR len=%zu [%s]\n", k60_x1l, k60_x1s);
++				} else {
++					printf("K60-X1STR unreadable 0x%llx\n", (unsigned long long)k60_x1);
++				}
++				k60_dump_qwords(get_saved_state_reg(ss, 20), "x20");
++				k60_dump_qwords(get_saved_state_reg(ss, 19), "x19");
++				k60_dump_qwords(get_saved_state_reg(ss, 0), "x0");
++				k60_dump_cfobj(get_saved_state_reg(ss, 19), "x19");
++				k60_dump_cfobj(get_saved_state_reg(ss, 20), "x20");
++				k60_dump_cfobj(get_saved_state_reg(ss, 0), "x0");
++				k60_dump_objfields(get_saved_state_reg(ss, 20), "x20");
++				k60_dump_objfields(get_saved_state_reg(ss, 19), "x19");
++			}
+ 			if (thread == current_thread()) {
+ 				/* The attributes the MMU uses for this user address (PAR_EL1[63:56] is the MAIR encoding) and SCTLR_EL1. */
+ 				uint64_t par = 0, sctlr = 0, mair = 0;

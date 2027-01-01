@@ -1,0 +1,17 @@
+diff --git a/makedefs/MakeInc.def b/makedefs/MakeInc.def
+--- a/makedefs/MakeInc.def
++++ b/makedefs/MakeInc.def
+@@ -471,6 +471,13 @@ endif
+ CFLAGS_ARM64	= -Darm64 -DARM64 -D__ARM64__ -DLP64 -DPAGE_SIZE_FIXED -DVM_KERNEL_LINK_ADDRESS=$(ARM64_LINK_ADDR) \
+ 				$(ARM64_EXTRA_BUILD_FLAGS) -mno-implicit-sme -momit-leaf-frame-pointer -fno-strict-aliasing -D__API__=v4 $(CFLAGS_KERNEL)
+ 
++# The 24A446 prelinked drivers pass blocks with signed descriptors to XNU.
++# Enable the same Clang ABI for block producers and the Blocks runtime, including
++# descriptor authentication and re-signing when a stack block moves to the heap.
++ifeq ($(ARCH_STRING_FOR_CURRENT_MACHINE_CONFIG),arm64e)
++CFLAGS_ARM64 += -Xclang -fptrauth-block-descriptor-pointers
++endif
++
+ CXXFLAGS_ARM64  = $(ARM64_EXTRA_BUILD_FLAGS)
+ 
+ CFLAGS_RELEASEX86_64 = -O2

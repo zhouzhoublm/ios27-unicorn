@@ -1,0 +1,269 @@
+--- a/bsd/kern/kern_exec.c
++++ b/bsd/kern/kern_exec.c
+@@ -9085,6 +9085,266 @@
+ 	if (actual != device || (vfs_flags(data_mount) & MNT_RDONLY) ||
+ 	    strcmp(vfs_statfs(data_mount)->f_fstypename, "apfs")) error = EINVAL;
+ 	if (!error) native_owner_data_stage = 4;
++	if (!error) {
++		/*
++		 * 1) Disable com.apple.watchdogd via launchd's official disabled.plist
++		 *    override (no AppleARMWatchdogTimer on SM8475).
++		 * 2) Create missing /private/var/containers, /private/var/root, and
++		 *    /private/var/mobile subdirectories and repair ownership/permissions:
++		 *    the APFS Data seed was created with -owners off (uid=99, mode=0700/0711),
++		 *    which caused SpringBoard (uid=501) to fail mkdir(MappedImageCache) with
++		 *    EACCES and trap at BSUIMappedImageCache.m:221.
++		 * 3) Seed CoreAnimation (disable deep/compressed FB for GOP CPU scanout),
++		 *    SpringBoard (BKNoWatchdogs=true), and PurpleBuddy (skip setup) plists.
++		 */
++		static const struct {
++			const char *path;
++			int uid;
++			int gid;
++			int mode;
++		} k60_dirs[] = {
++			{ "/private/var/db", 0, 0, 0755 },
++			{ "/private/var/db/com.apple.xpc.launchd", 0, 0, 0755 },
++			{ "/private/var/tmp", 0, 0, 01777 },
++			{ "/private/var/folders", 0, 0, 01777 },
++			{ "/private/var/run", 0, 0, 0775 },
++			{ "/private/var/keybags", 0, 0, 0755 },
++			{ "/private/var/Keychains", 0, 0, 0755 },
++			{ "/private/var/MobileAsset", 0, 0, 0755 },
++			{ "/private/var/buddy", 0, 0, 0755 },
++			{ "/private/var/log", 0, 0, 0755 },
++			{ "/private/var/logs", 0, 0, 0755 },
++			{ "/private/var/containers", 0, 0, 0755 },
++			{ "/private/var/containers/Bundle", 0, 0, 0755 },
++			{ "/private/var/containers/Data", 0, 0, 0755 },
++			{ "/private/var/containers/Data/System", 0, 0, 0755 },
++			{ "/private/var/containers/Shared", 0, 0, 0755 },
++			{ "/private/var/containers/Shared/SystemGroup", 0, 0, 0755 },
++			{ "/private/var/containers/Temp", 0, 0, 01777 },
++			{ "/private/var/root", 0, 0, 0755 },
++			{ "/private/var/root/Library", 0, 0, 0755 },
++			{ "/private/var/root/Library/Preferences", 0, 0, 0755 },
++			{ "/private/var/root/Library/Caches", 0, 0, 0755 },
++			{ "/private/var/mobile", 501, 501, 0755 },
++			{ "/private/var/mobile/tmp", 501, 501, 0755 },
++			{ "/private/var/mobile/Applications", 501, 501, 0755 },
++			{ "/private/var/mobile/Documents", 501, 501, 0755 },
++			{ "/private/var/mobile/Containers", 501, 501, 0755 },
++			{ "/private/var/mobile/Containers/Data", 501, 501, 0755 },
++			{ "/private/var/mobile/Containers/Data/Application", 501, 501, 0755 },
++			{ "/private/var/mobile/Containers/Shared", 501, 501, 0755 },
++			{ "/private/var/mobile/Containers/Shared/AppGroup", 501, 501, 0755 },
++			{ "/private/var/mobile/Library", 501, 501, 0755 },
++			{ "/private/var/mobile/Library/Preferences", 501, 501, 0755 },
++			{ "/private/var/mobile/Library/Caches", 501, 501, 0755 },
++			{ "/private/var/mobile/Library/Caches/MappedImageCache", 501, 501, 0755 },
++			{ "/private/var/mobile/Library/SpringBoard", 501, 501, 0755 },
++			{ "/private/var/mobile/Library/FrontBoard", 501, 501, 0755 },
++			{ "/private/var/mobile/Library/BackBoard", 501, 501, 0755 },
++			{ "/private/var/mobile/Library/Application Support", 501, 501, 0755 },
++			{ "/private/var/mobile/Library/Cookies", 501, 501, 0755 },
++			{ "/private/var/mobile/Library/Keyboard", 501, 501, 0755 },
++			{ "/private/var/mobile/Library/Logs", 501, 501, 0755 },
++			{ "/private/var/mobile/Library/Logs/CrashReporter", 501, 501, 0775 },
++			{ "/private/var/mobile/Library/AddressBook", 501, 501, 0755 },
++			{ "/private/var/mobile/Library/ExternalAccessory", 501, 501, 0775 },
++			{ "/private/var/mobile/Library/Inboxes", 501, 501, 0755 },
++			{ "/private/var/mobile/Library/Safari", 501, 501, 0755 },
++			{ "/private/var/mobile/Library/WebClips", 501, 501, 0755 },
++			{ "/private/var/mobile/Media", 501, 501, 0755 },
++			{ "/private/var/mobile/Media/DCIM", 501, 501, 0755 },
++			{ "/private/var/mobile/Media/PhotoData", 501, 501, 0755 },
++			{ "/private/var/mobile/Media/Photos", 501, 501, 0755 },
++		};
++		static const char k60_plist_hdr[] =
++		    "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
++		    "<!DOCTYPE plist PUBLIC \"-//Apple//DTD PLIST 1.0//EN\" "
++		    "\"http://www.apple.com/DTDs/PropertyList-1.0.dtd\">\n"
++		    "<plist version=\"1.0\"><dict>";
++		static const char k60_plist_ftr[] = "</dict></plist>\n";
++		static const char k60_ca_dict[] =
++		    "<key>CAEnableDeepFramebuffer</key><false/>"
++		    "<key>CAEnableFramebufferCompression</key><false/>"
++		    "<key>CAEnableIOSurfaceCompression</key><false/>";
++		static const char k60_sb_dict[] =
++		    "<key>BKNoWatchdogs</key><true/>"
++		    "<key>MCForceShowCloudConfigurationUI</key><false/>"
++		    "<key>SBDisableAutoDim</key><true/>"
++		    "<key>SBDontDimOrLockOnAC</key><true/>"
++		    "<key>SBDisableIdleSleep</key><true/>"
++		    "<key>FBLaunchWatchdogExceptions</key><dict>"
++		    "<key>com.apple.purplebuddy</key><real>100.0</real></dict>";
++		static const char k60_pb_dict[] =
++		    "<key>SetupDone</key><true/>"
++		    "<key>SetupFinishedAllSteps</key><true/>"
++		    "<key>SetupVersion</key><integer>11</integer>"
++		    "<key>daemonizeNeedsToRun</key><false/>";
++		static const char k60_pb_nb_dict[] =
++		    "<key>ShouldRunDiagnosticsMiniBuddy</key><false/>"
++		    "<key>ShouldRunHSA2MiniBuddy</key><false/>"
++		    "<key>ShouldRunKeychainSyncMiniBuddy</key><false/>"
++		    "<key>ShouldRunMesaMiniBuddy</key><false/>"
++		    "<key>ShouldRunPaymentMiniBuddy</key><false/>"
++		    "<key>ShouldRunStandardMiniBuddy</key><false/>"
++		    "<key>SilentICDPUpgrade</key><false/>";
++		static const char k60_mc_dict[] =
++		    "<key>LockdownActivationIndicatesCloudConfigurationAvailable</key><false/>";
++		static const char k60_mig_dict[] =
++		    "<key>LastSystemVersion</key><string>24A446</string>"
++		    "<key>DMUserDataDisposition</key><dict>"
++		    "<key>SyntheticDidUpgrade</key><false/>"
++		    "<key>buildVersion</key><string>24A446</string></dict>";
++		static const struct {
++			const char *path;
++			const char *body;
++			int uid;
++			int gid;
++			int mode;
++		} k60_plists[] = {
++			{ "/private/var/db/com.apple.xpc.launchd/disabled.plist",
++			  "<key>com.apple.watchdogd</key><true/>"
++			  "<key>com.apple.identityservicesd</key><true/>"
++			  "<key>com.apple.locationd</key><true/>"
++			  "<key>com.apple.CommCenter</key><true/>"
++			  "<key>com.apple.contextstored</key><true/>"
++			  "<key>com.apple.cameracaptured</key><true/>"
++			  "<key>com.apple.coreduetd</key><true/>"
++			  "<key>com.apple.coresymbolicationd</key><true/>"
++			  "<key>com.apple.analyticsd</key><true/>"
++			  "<key>com.apple.osanalytics.osanalyticshelper</key><true/>"
++			  "<key>com.apple.photoanalysisd</key><true/>"
++			  "<key>com.apple.mediaanalysisd</key><true/>"
++			  "<key>com.apple.fairplayd.A2</key><true/>"
++			  "<key>com.apple.passd</key><true/>"
++			  "<key>com.apple.PerfPowerServices</key><true/>"
++			  "<key>com.apple.PerfPowerServicesExtended</key><true/>"
++			  "<key>com.apple.duetexpertd</key><true/>", 0, 0, 0644 },
++			{ "/private/var/root/Library/Preferences/backboardd.plist",
++			  k60_ca_dict, 0, 0, 0644 },
++			{ "/private/var/root/Library/Preferences/.GlobalPreferences.plist",
++			  k60_ca_dict, 0, 0, 0644 },
++			{ "/private/var/mobile/Library/Preferences/backboardd.plist",
++			  k60_ca_dict, 501, 501, 0644 },
++			{ "/private/var/mobile/Library/Preferences/.GlobalPreferences.plist",
++			  k60_ca_dict, 501, 501, 0644 },
++			{ "/private/var/mobile/Library/Preferences/com.apple.springboard.plist",
++			  k60_sb_dict, 501, 501, 0644 },
++			{ "/private/var/mobile/Library/Preferences/com.apple.purplebuddy.plist",
++			  k60_pb_dict, 501, 501, 0644 },
++			{ "/private/var/mobile/Library/Preferences/com.apple.purplebuddy.notbackedup.plist",
++			  k60_pb_nb_dict, 501, 501, 0644 },
++			{ "/private/var/mobile/Library/Preferences/com.apple.managedconfiguration.notbackedup.plist",
++			  k60_mc_dict, 501, 501, 0644 },
++			{ "/private/var/mobile/Library/Preferences/com.apple.migration.plist",
++			  k60_mig_dict, 501, 501, 0644 },
++		};
++		user_addr_t k60_lpath = scratch + 0x800;
++		user_addr_t k60_lbody = scratch + 0x900;
++		int32_t k60_lret = 0;
++		int k60_lerr = 0;
++		unsigned k60_ok = 0;
++		unsigned k60_dir_fixed = 0;
++		for (unsigned k60_i = 0; k60_i < sizeof(k60_dirs) / sizeof(k60_dirs[0]); k60_i++) {
++			if (copyout(k60_dirs[k60_i].path, k60_lpath, strlen(k60_dirs[k60_i].path) + 1) == 0) {
++				struct mkdir_args k60_lmd = { .path = k60_lpath, .mode = k60_dirs[k60_i].mode };
++				struct chown_args k60_lch = { .path = k60_lpath, .uid = k60_dirs[k60_i].uid, .gid = k60_dirs[k60_i].gid };
++				struct chmod_args k60_lcm = { .path = k60_lpath, .mode = k60_dirs[k60_i].mode };
++				(void)mkdir(p, &k60_lmd, &k60_lret);
++				if (chown(p, &k60_lch, &k60_lret) == 0 && chmod(p, &k60_lcm, &k60_lret) == 0) {
++					k60_dir_fixed++;
++				}
++			}
++		}
++		for (unsigned k60_i = 0; k60_i < sizeof(k60_plists) / sizeof(k60_plists[0]); k60_i++) {
++			size_t hlen = sizeof(k60_plist_hdr) - 1;
++			size_t blen = strlen(k60_plists[k60_i].body);
++			size_t flen = sizeof(k60_plist_ftr) - 1;
++			size_t plen = strlen(k60_plists[k60_i].path) + 1;
++			int e = copyout(k60_plists[k60_i].path, k60_lpath, plen);
++			if (!e) e = copyout(k60_plist_hdr, k60_lbody, hlen);
++			if (!e) e = copyout(k60_plists[k60_i].body, k60_lbody + hlen, blen);
++			if (!e) e = copyout(k60_plist_ftr, k60_lbody + hlen + blen, flen);
++			if (!e) {
++				struct open_args k60_loa = { .path = k60_lpath, .flags = 0x601, .mode = k60_plists[k60_i].mode };
++				e = open(p, &k60_loa, &k60_lret);
++			}
++			if (!e && k60_lret >= 0) {
++				struct write_args k60_lwa = { .fd = k60_lret, .cbuf = k60_lbody, .nbyte = hlen + blen + flen };
++				struct close_args k60_lca = { .fd = k60_lret };
++				user_ssize_t k60_lwrote = 0;
++				e = write(p, &k60_lwa, &k60_lwrote);
++				(void)sys_close(p, &k60_lca, &k60_lret);
++			}
++			if (!e) {
++				struct chown_args k60_pch = { .path = k60_lpath, .uid = k60_plists[k60_i].uid, .gid = k60_plists[k60_i].gid };
++				struct chmod_args k60_pcm = { .path = k60_lpath, .mode = k60_plists[k60_i].mode };
++				(void)chown(p, &k60_pch, &k60_lret);
++				(void)chmod(p, &k60_pcm, &k60_lret);
++				k60_ok++;
++			} else {
++				k60_lerr = e;
++			}
++		}
++		/* Empty migration marker selects launchd's modern disabled.plist override loader. */
++		if (copyout("/private/var/db/com.apple.xpc.launchd/disabled.migrated", k60_lpath, 56) == 0) {
++			struct open_args k60_moa = { .path = k60_lpath, .flags = 0x601, .mode = 0644 };
++			if (open(p, &k60_moa, &k60_lret) == 0 && k60_lret >= 0) {
++				struct close_args k60_mca = { .fd = k60_lret };
++				(void)sys_close(p, &k60_mca, &k60_lret);
++				struct chown_args k60_mch = { .path = k60_lpath, .uid = 0, .gid = 0 };
++				struct chmod_args k60_mcm = { .path = k60_lpath, .mode = 0644 };
++				(void)chown(p, &k60_mch, &k60_lret);
++				(void)chmod(p, &k60_mcm, &k60_lret);
++			}
++		}
++		printf("K60DATA fixed %u/%u dirs, seeded %u/%u plists (last_err=%d)\n",
++		    k60_dir_fixed, (unsigned)(sizeof(k60_dirs) / sizeof(k60_dirs[0])),
++		    k60_ok, (unsigned)(sizeof(k60_plists) / sizeof(k60_plists[0])), k60_lerr);
++		/* Run 42: these four used to live in the dead native_owner_data_prepare()
++		 * block (0218 + zzyb).  Without them the keybag never exists and the OS
++		 * cryptex view is never bound, which leaves launchd with no user domain. */
++		{
++			static const char k60_kb_path[] = "/private/var/keybags/systembag.kb";
++			static const char k60_kb_body[] =
++			    "<plist version=\"1.0\"><dict><key>KeyBagKeys</key>"
++			    "<data>U1dFRVQ=</data></dict></plist>";
++			user_addr_t k60_kp = scratch + 0x600;
++			user_addr_t k60_kb = scratch + 0x700;
++			struct open_args k60_koa;
++			struct write_args k60_kwa;
++			struct close_args k60_kca;
++			int32_t k60_kret = 0;
++			int k60_kfd = -1;
++			int k60_kerr = copyout(k60_kb_path, k60_kp, sizeof(k60_kb_path));
++			user_ssize_t k60_kwrote = 0;
++
++			if (!k60_kerr) {
++				k60_kerr = copyout(k60_kb_body, k60_kb, sizeof(k60_kb_body));
++			}
++			if (!k60_kerr) {
++				k60_koa.path = k60_kp;
++				k60_koa.flags = 0x601;
++				k60_koa.mode = 0600;
++				k60_kerr = open(p, &k60_koa, &k60_kret);
++				if (!k60_kerr && k60_kret >= 0) {
++					k60_kfd = k60_kret;
++				}
++			}
++			if (k60_kfd >= 0) {
++				k60_kwa.fd = k60_kfd;
++				k60_kwa.cbuf = k60_kb;
++				k60_kwa.nbyte = sizeof(k60_kb_body) - 1;
++				k60_kerr = write(p, &k60_kwa, &k60_kwrote);
++				k60_kca.fd = k60_kfd;
++				(void)sys_close(p, &k60_kca, &k60_kret);
++			}
++			printf("K60KEYBAG write err=%d wrote=%lld\n",
++			    k60_kerr, (long long)(k60_kwrote));
++		}
++		native_cryptex_os_view(p, scratch);
++		native_gestalt_cache_drop(p, scratch);
++		native_ls_store_drop(p, scratch);
++	}
+ 	if (!error) {
+ 		/* 0512: the Bluetooth ladder starts here, after Data is mounted, so a
+ 		 * failure leaves the console and /private/var behind.  No-op unless the

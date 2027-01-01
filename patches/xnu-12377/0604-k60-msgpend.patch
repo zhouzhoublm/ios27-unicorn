@@ -1,0 +1,212 @@
+--- a/bsd/kern/kern_xxx.c
++++ b/bsd/kern/kern_xxx.c
+@@ -255,49 +255,45 @@
+ 	}
+ }
+ 
+-/* Run 46: correlate sends with their reply ports, record the send return code,
+- * and print the first bytes of messages sent to launchd, so a bootstrap lookup
+- * reveals the service name.  mach_msg.c feeds this for SpringBoard's pid only. */
+-struct k60_msg_rec {
++/* Run 47: pending-send table.  A send that carries a reply port is inserted
++ * here and removed when a message arrives on that port; whatever stays is an
++ * RPC that was never answered.  Keyed by call, not by thread, so the churn of
++ * short-lived XPC threads cannot evict the interesting outstanding one.
++ * ipc_kmsg.c / mach_msg.c feed this for SpringBoard's pid only. */
++struct k60_pend {
+ 	uint32_t seq;
+-	int      dir;      /* 0 = SpringBoard sent, 1 = SpringBoard received */
+-	int      pid;      /* peer pid for sends; 0 for receives */
+ 	int      tid;
++	int      pid;
+ 	int      msgid;
+-	int      rc;       /* ipc_kmsg_send() return code (sends only) */
+-	uint32_t port;     /* OUT: reply port; IN: destination port (low 32 bits) */
++	int      rc;        /* 0x7fffffff while the send is still in progress */
++	uint32_t port;
++	volatile int used;
+ };
+ 
+-#define K60_MSG_RING_N 128
+-#define K60_MSG_SHOW   64
++#define K60_PEND_N    64
++#define K60_PEND_SHOW 24
+ #define K60_MSG_BODY_N 24
+ 
+-static struct k60_msg_rec k60_msg_ring[K60_MSG_RING_N];
++static struct k60_pend k60_pend[K60_PEND_N];
+ static volatile uint32_t k60_msg_seq;
+ static volatile uint32_t k60_msg_out_total;
+ static volatile uint32_t k60_msg_in_total;
+ static volatile uint32_t k60_msg_body_prints;
++static volatile uint32_t k60_msg_fail_total;
+ 
+ int
+ k60_note_msgsend(int spid, int rpid, int tid, int msgid,
+     unsigned long long reply_port, const char *body, int blen)
+ {
+ 	uint32_t s;
+-	struct k60_msg_rec *rec;
++	uint32_t slot = 0;
++	int i;
+ 
+ 	if (spid <= 1 || spid != k60_sb_pid) {
+ 		return -1;
+ 	}
+ 	s = __atomic_fetch_add(&k60_msg_seq, 1, __ATOMIC_RELAXED);
+ 	__atomic_fetch_add(&k60_msg_out_total, 1, __ATOMIC_RELAXED);
+-	rec = &k60_msg_ring[s % K60_MSG_RING_N];
+-	rec->seq = s + 1;
+-	rec->dir = 0;
+-	rec->pid = rpid;
+-	rec->tid = tid;
+-	rec->msgid = msgid;
+-	rec->rc = 0x7fffffff;
+-	rec->port = (uint32_t)reply_port;
+ 
+ 	if (rpid == 1 && body != NULL && blen > 0) {
+ 		uint32_t n = __atomic_fetch_add(&k60_msg_body_prints, 1,
+@@ -305,76 +301,103 @@
+ 
+ 		if (n < K60_MSG_BODY_N) {
+ 			char line[64];
+-			int i;
++			int j;
+ 			int lim = blen > 48 ? 48 : blen;
+ 
+-			for (i = 0; i < lim; i++) {
+-				unsigned char c = (unsigned char)body[i];
+-
+-				line[i] = (c >= 0x20 && c < 0x7f) ? (char)c : '.';
++			for (j = 0; j < lim; j++) {
++				unsigned char c = (unsigned char)body[j];
++
++				line[j] = (c >= 0x20 && c < 0x7f) ? (char)c : '.';
+ 			}
+ 			line[lim] = 0;
+ 			printf("K60-MSGBODY id=0x%x tid=%d len=%d [%s]\n",
+ 			    msgid, tid, lim, line);
+ 		}
+ 	}
+-	return (int)(s % K60_MSG_RING_N);
++
++	if ((uint32_t)reply_port == 0) {
++		return -1;
++	}
++
++	for (i = 0; i < K60_PEND_N; i++) {
++		if (!k60_pend[i].used) {
++			slot = (uint32_t)i;
++			break;
++		}
++	}
++	if (i == K60_PEND_N) {
++		uint32_t best = 0xffffffffU;
++
++		for (i = 0; i < K60_PEND_N; i++) {
++			if (k60_pend[i].seq < best) {
++				best = k60_pend[i].seq;
++				slot = (uint32_t)i;
++			}
++		}
++	}
++	k60_pend[slot].seq = s + 1;
++	k60_pend[slot].tid = tid;
++	k60_pend[slot].pid = rpid;
++	k60_pend[slot].msgid = msgid;
++	k60_pend[slot].rc = 0x7fffffff;
++	k60_pend[slot].port = (uint32_t)reply_port;
++	__atomic_store_n(&k60_pend[slot].used, 1, __ATOMIC_RELEASE);
++	return (int)slot;
+ }
+ 
+ void
+ k60_note_send_rc(int slot, int rc)
+ {
+-	if (slot < 0 || slot >= K60_MSG_RING_N) {
++	if (slot < 0 || slot >= K60_PEND_N) {
+ 		return;
+ 	}
+-	k60_msg_ring[slot].rc = rc;
++	k60_pend[slot].rc = rc;
++	if (rc != 0) {
++		/* a send that failed will never be answered; free the slot */
++		__atomic_fetch_add(&k60_msg_fail_total, 1, __ATOMIC_RELAXED);
++		__atomic_store_n(&k60_pend[slot].used, 0, __ATOMIC_RELAXED);
++	}
+ }
+ 
+ void
+ k60_note_msgrecv(int rpid, int tid, int msgid, unsigned long long remote_port)
+ {
+-	uint32_t s;
+-	struct k60_msg_rec *rec;
++	uint32_t port = (uint32_t)remote_port;
++	int i;
+ 
+ 	if (rpid <= 1 || rpid != k60_sb_pid) {
+ 		return;
+ 	}
+-	s = __atomic_fetch_add(&k60_msg_seq, 1, __ATOMIC_RELAXED);
+ 	__atomic_fetch_add(&k60_msg_in_total, 1, __ATOMIC_RELAXED);
+-	rec = &k60_msg_ring[s % K60_MSG_RING_N];
+-	rec->seq = s + 1;
+-	rec->dir = 1;
+-	rec->pid = 0;
+-	rec->tid = tid;
+-	rec->msgid = msgid;
+-	rec->rc = 0;
+-	rec->port = (uint32_t)remote_port;
++	for (i = 0; i < K60_PEND_N; i++) {
++		if (k60_pend[i].used && k60_pend[i].port == port) {
++			__atomic_store_n(&k60_pend[i].used, 0, __ATOMIC_RELAXED);
++			return;
++		}
++	}
+ }
+ 
+ void
+ k60_dump_msgsend_ring(void)
+ {
+-	uint32_t total = k60_msg_seq;
+-	uint32_t n = total < K60_MSG_RING_N ? total : K60_MSG_RING_N;
+-	uint32_t i;
+-
+-	if (n > K60_MSG_SHOW) {
+-		n = K60_MSG_SHOW;
+-	}
+-	printf("K60-MSG-RING: sb_pid=%d seq=%u out=%u in=%u showing=%u\n",
+-	    k60_sb_pid, total, k60_msg_out_total, k60_msg_in_total, n);
+-	for (i = 0; i < n; i++) {
+-		uint32_t slot = (total - n + i) % K60_MSG_RING_N;
+-		struct k60_msg_rec *r = &k60_msg_ring[slot];
+-
+-		if (r->dir == 0) {
+-			printf("  O%u pid=%d tid=%d id=0x%x rc=0x%x port=%08x\n",
+-			    r->seq, r->pid, r->tid, r->msgid, r->rc, r->port);
+-		} else {
+-			printf("  I%u tid=%d id=0x%x port=%08x\n",
+-			    r->seq, r->tid, r->msgid, r->port);
+-		}
+-	}
++	int i;
++	uint32_t waiting = 0;
++
++	printf("K60-PEND: sb_pid=%d out=%u in=%u fails=%u\n",
++	    k60_sb_pid, k60_msg_out_total, k60_msg_in_total, k60_msg_fail_total);
++	for (i = 0; i < K60_PEND_N; i++) {
++		if (!k60_pend[i].used) {
++			continue;
++		}
++		waiting++;
++		if (waiting > K60_PEND_SHOW) {
++			continue;
++		}
++		printf("  W%u tid=%d pid=%d id=0x%x rc=0x%x port=%08x\n",
++		    k60_pend[i].seq, k60_pend[i].tid, k60_pend[i].pid,
++		    k60_pend[i].msgid, k60_pend[i].rc, k60_pend[i].port);
++	}
++	printf("K60-PEND-END: waiting=%u\n", waiting);
+ }
+ 
+ int

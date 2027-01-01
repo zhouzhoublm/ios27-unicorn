@@ -1,0 +1,31 @@
+# Phase 2 (2026-12-11): the real fix for 0543's clear. Keep the clear, but map
+# the framebuffer (ml_io_map) before the first store; the boot_args address is
+# physical and outside XNU's 1:1 window. Replaces 0581 for shipping.
+--- a/pexpert/arm/pe_init.c
++++ b/pexpert/arm/pe_init.c
+@@ -603,11 +603,22 @@
+ 			 * The loader and the epilogue leave their own diagnostic fill on the
+ 			 * panel. Clear it before the console paints, otherwise every glyph is
+ 			 * drawn over magenta and the text is unreadable in photographs.
++			 *
++			 * The address in boot_args is a physical one and the kernel only maps
++			 * the boot_args window (board.toml owned_memory_size), so the raw
++			 * store this code used to do data-aborted before the text console
++			 * ever painted on K60. Map it first, exactly like the console does.
+ 			 */
+ 			{
+-				volatile uint32_t *fb = (volatile uint32_t *)(PE_state.video.v_baseAddr & ~1UL);
+-				uint64_t pixels = (uint64_t)PE_state.video.v_rowBytes * PE_state.video.v_height / 4;
+-				for (uint64_t i = 0; i < pixels; i++) fb[i] = 0;
++				vm_offset_t fb_map;
++				uint64_t bytes = (uint64_t)PE_state.video.v_rowBytes * PE_state.video.v_height;
++				fb_map = ml_io_map(PE_state.video.v_baseAddr & ~1UL,
++				    (vm_size_t)((bytes + PAGE_SIZE - 1) & ~(uint64_t)(PAGE_SIZE - 1)));
++				if (fb_map) {
++					volatile uint32_t *fb = (volatile uint32_t *)fb_map;
++					uint64_t pixels = bytes / 4;
++					for (uint64_t i = 0; i < pixels; i++) fb[i] = 0;
++				}
+ 			}
+ 			PE_state.video.v_baseAddr |= 1UL;
+ 			PE_state.video.v_display = 0;

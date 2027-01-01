@@ -1,0 +1,202 @@
+--- a/bsd/dev/qbt/qbt_core.c
++++ b/bsd/dev/qbt/qbt_core.c
+@@ -6,6 +6,114 @@
+ #define SLEEP_IND 0xfe
+ #define WAKE_IND 0xfd
+ #define WAKE_ACK 0xfc
++
++/* Persistent Classic Link Key cache backed by dedicated A/B 4 KiB tail blocks
++ * of the unixnu partition (via NativeUfs). Never logs key material. */
++__attribute__((weak)) int k60_bt_kv_read(uint8_t *out4k) { (void)out4k; return -19; }
++__attribute__((weak)) int k60_bt_kv_write(const uint8_t *in4k) { (void)in4k; return -19; }
++#define K60_LK_MAX 64
++struct k60_lk_entry {
++    uint8_t bdaddr[6];
++    uint8_t key_type;
++    uint8_t flags;
++    uint8_t key[16];
++};
++static struct {
++    bool loaded;
++    uint32_t seq;
++    uint32_t count;
++    struct k60_lk_entry entries[K60_LK_MAX];
++    bool rewrite_cc;
++    uint8_t rewrite_addr[6];
++    bool auth_sub_active;
++    uint8_t auth_sub_addr[6];
++    uint8_t tx_buf[10];
++    unsigned tx_pos;
++    unsigned tx_need;
++    uint8_t tx_type;
++    uint32_t tx_skip;
++} k60_lk;
++static uint8_t k60_lk_block[4096];
++static uint32_t k60_lk_crc32(const uint8_t *d, size_t n) {
++    uint32_t crc = 0xffffffffU;
++    for (size_t i = 0; i < n; i++) {
++        crc ^= d[i];
++        for (int b = 0; b < 8; b++)
++            crc = (crc >> 1) ^ (0xedb88320U & (uint32_t)(-(int32_t)(crc & 1U)));
++    }
++    return ~crc;
++}
++static void k60_lk_put32(uint8_t *p, uint32_t v) {
++    p[0] = (uint8_t)v; p[1] = (uint8_t)(v >> 8);
++    p[2] = (uint8_t)(v >> 16); p[3] = (uint8_t)(v >> 24);
++}
++static uint32_t k60_lk_get32(const uint8_t *p) {
++    return (uint32_t)p[0] | ((uint32_t)p[1] << 8) | ((uint32_t)p[2] << 16) | ((uint32_t)p[3] << 24);
++}
++static void k60_lk_load(struct qbt *q) {
++    if (k60_lk.loaded) return;
++    int rc = k60_bt_kv_read(k60_lk_block);
++    if (rc == -35) return; /* UFS not ready yet; retry later */
++    k60_lk.loaded = true;
++    if (rc != 0) {
++        qbt_linux_log(q, 1, "btkv: empty or unavailable rc=%d", rc);
++        return;
++    }
++    uint32_t count = k60_lk_get32(k60_lk_block + 12);
++    uint32_t seq = k60_lk_get32(k60_lk_block + 16);
++    if (count > K60_LK_MAX) count = K60_LK_MAX;
++    k60_lk.seq = seq;
++    k60_lk.count = count;
++    for (uint32_t i = 0; i < count; i++)
++        memcpy(&k60_lk.entries[i], k60_lk_block + 24 + i * sizeof(struct k60_lk_entry), sizeof(struct k60_lk_entry));
++    qbt_linux_log(q, 1, "btkv: loaded count=%u seq=%u", count, seq);
++}
++static void k60_lk_save(struct qbt *q) {
++    memset(k60_lk_block, 0, sizeof(k60_lk_block));
++    memcpy(k60_lk_block, "K60BTKV1", 8);
++    k60_lk_put32(k60_lk_block + 8, 1);
++    k60_lk_put32(k60_lk_block + 12, k60_lk.count);
++    k60_lk.seq++;
++    k60_lk_put32(k60_lk_block + 16, k60_lk.seq);
++    for (uint32_t i = 0; i < k60_lk.count; i++)
++        memcpy(k60_lk_block + 24 + i * sizeof(struct k60_lk_entry), &k60_lk.entries[i], sizeof(struct k60_lk_entry));
++    k60_lk_put32(k60_lk_block + 4092, k60_lk_crc32(k60_lk_block, 4092));
++    int rc = k60_bt_kv_write(k60_lk_block);
++    qbt_linux_log(q, 1, "btkv: save count=%u seq=%u rc=%d", k60_lk.count, k60_lk.seq, rc);
++}
++static int k60_lk_find(const uint8_t *addr) {
++    for (uint32_t i = 0; i < k60_lk.count; i++)
++        if (memcmp(k60_lk.entries[i].bdaddr, addr, 6) == 0) return (int)i;
++    return -1;
++}
++static void k60_lk_store(struct qbt *q, const uint8_t *addr, const uint8_t *key, uint8_t key_type) {
++    k60_lk_load(q);
++    int idx = k60_lk_find(addr);
++    if (idx < 0) {
++        if (k60_lk.count < K60_LK_MAX) idx = (int)k60_lk.count++;
++        else {
++            memmove(&k60_lk.entries[0], &k60_lk.entries[1], (K60_LK_MAX - 1) * sizeof(struct k60_lk_entry));
++            idx = K60_LK_MAX - 1;
++        }
++    }
++    memcpy(k60_lk.entries[idx].bdaddr, addr, 6);
++    k60_lk.entries[idx].key_type = key_type;
++    k60_lk.entries[idx].flags = 1;
++    memcpy(k60_lk.entries[idx].key, key, 16);
++    k60_lk.auth_sub_active = false;
++    qbt_linux_log(q, 1, "btkv: stored peer=%02x:%02x type=%u", addr[1], addr[0], key_type);
++    k60_lk_save(q);
++}
++static void k60_lk_evict(struct qbt *q, const uint8_t *addr) {
++    int idx = k60_lk_find(addr);
++    if (idx < 0) return;
++    if ((uint32_t)idx + 1 < k60_lk.count)
++        memmove(&k60_lk.entries[idx], &k60_lk.entries[idx + 1],
++                (k60_lk.count - (uint32_t)idx - 1) * sizeof(struct k60_lk_entry));
++    k60_lk.count--;
++    qbt_linux_log(q, 1, "btkv: evicted stale peer=%02x:%02x", addr[1], addr[0]);
++    k60_lk_save(q);
++}
+ static uint64_t now(struct qbt *q) { return q->ops.now_ns(q->ops.context); }
+ static bool drained(struct qbt *q) { return q->ops.uart_drained(q->ops.context); }
+ static int clock_on(struct qbt *q) {
+@@ -85,6 +193,44 @@
+     }
+     if (q->service && !q->drop) {
+         q->forward[0] = 4; memcpy(q->forward + 1, e, n);
++        if (n == 25 && e[0] == 0x18 && e[1] == 0x17) {
++            k60_lk_store(q, e + 2, e + 8, e[24]);
++        } else if (n == 8 && e[0] == 0x17 && e[1] == 0x06) {
++            k60_lk_load(q);
++            qbt_linux_log(q, 1, "btkv: lk_req peer=%02x:%02x", e[3], e[2]);
++        } else if (k60_lk.rewrite_cc && n == 12 && e[0] == 0x0e && e[1] == 0x0a &&
++                   e[3] == 0x0b && e[4] == 0x04 && memcmp(e + 6, k60_lk.rewrite_addr, 6) == 0) {
++            q->forward[4] = 0x0c; /* match bluetoothd's pending 0x040c opcode */
++            k60_lk.rewrite_cc = false;
++            qbt_linux_log(q, 1, "btkv: rewrote CC 040b->040c st=0x%02x", e[5]);
++            if (e[5] == 0x00) {
++                int lk_idx = k60_lk_find(e + 6);
++                if (lk_idx >= 0 && n + 1 + 26 <= sizeof(q->forward)) {
++                    uint8_t *inj = q->forward + n + 1;
++                    inj[0] = 0x04; inj[1] = 0x18; inj[2] = 0x17;
++                    memcpy(inj + 3, k60_lk.entries[lk_idx].bdaddr, 6);
++                    memcpy(inj + 9, k60_lk.entries[lk_idx].key, 16);
++                    inj[25] = k60_lk.entries[lk_idx].key_type;
++                    q->forward_length = n + 1 + 26;
++                    qbt_linux_log(q, 1, "btkv: injected ev=0x18 peer=%02x:%02x", e[7], e[6]);
++                    return;
++                }
++            }
++        } else if (n == 5 && e[0] == 0x06 && e[1] == 0x03) {
++            qbt_linux_log(q, 1, "btkv: auth_done st=0x%02x h=0x%02x%02x", e[2], e[4], e[3]);
++            if (k60_lk.auth_sub_active) {
++                if (e[2] == 0x06) k60_lk_evict(q, k60_lk.auth_sub_addr);
++                k60_lk.auth_sub_active = false;
++            }
++        } else if (n == 6 && e[0] == 0x08 && e[1] == 0x04) {
++            qbt_linux_log(q, 1, "btkv: enc_chg st=0x%02x en=%u", e[2], e[5]);
++            if (k60_lk.auth_sub_active) {
++                if (e[2] == 0x06) k60_lk_evict(q, k60_lk.auth_sub_addr);
++                k60_lk.auth_sub_active = false;
++            }
++        } else if (n == 6 && e[0] == 0x05 && e[1] == 0x04) {
++            qbt_linux_log(q, 1, "btkv: disc st=0x%02x rsn=0x%02x", e[2], e[5]);
++        }
+         q->forward_length = n + 1;
+     } else q->stats.unmatched_events++;
+ }
+@@ -147,13 +293,35 @@
+     }
+     q->stats.rx_bytes += i; (void)flush(q); return i;
+ }
+-int qbt_transmit(struct qbt *q, const uint8_t *p, size_t n) {
+-    if (!q->service || q->info.state != 2) return -ENETDOWN;
+-    if (!n || !p || n > QBT_TX_CAPACITY - q->tx_length) { q->stats.tx_rejected++; return -ENOBUFS; }
++static void k60_tx_push(struct qbt *q, const uint8_t *p, size_t n) {
+     unsigned tail = (q->tx_head + q->tx_length) % QBT_TX_CAPACITY;
+     size_t first = QBT_TX_CAPACITY - tail; if (first > n) first = n;
+     memcpy(q->tx + tail, p, first); memcpy(q->tx, p + first, n - first);
+-    q->tx_length += (unsigned)n; q->stats.host_bytes += n; return 0;
++    q->tx_length += (unsigned)n; q->stats.host_bytes += n;
++}
++int qbt_transmit(struct qbt *q, const uint8_t *p, size_t n) {
++    if (!q->service || q->info.state != 2) return -ENETDOWN;
++    if (!n || !p || n > QBT_TX_CAPACITY - q->tx_length) { q->stats.tx_rejected++; return -ENOBUFS; }
++    /* Intercept complete HCI_OP_LINK_KEY_NEG_REPLY (0x040c) when we have a persisted key. */
++    if (p[0] == 1 && n == 10 && p[1] == 0x0c && p[2] == 0x04 && p[3] == 0x06) {
++        k60_lk_load(q);
++        int idx = k60_lk_find(p + 4);
++        if (idx >= 0 && QBT_TX_CAPACITY - q->tx_length >= 26) {
++            uint8_t reply[26];
++            reply[0] = 1; reply[1] = 0x0b; reply[2] = 0x04; reply[3] = 0x16;
++            memcpy(reply + 4, p + 4, 6);
++            memcpy(reply + 10, k60_lk.entries[idx].key, 16);
++            k60_lk.rewrite_cc = true;
++            memcpy(k60_lk.rewrite_addr, p + 4, 6);
++            k60_lk.auth_sub_active = true;
++            memcpy(k60_lk.auth_sub_addr, p + 4, 6);
++            qbt_linux_log(q, 1, "btkv: reply 040c->040b peer=%02x:%02x", p[5], p[4]);
++            k60_tx_push(q, reply, 26);
++            return 0;
++        }
++    }
++    k60_tx_push(q, p, n);
++    return 0;
+ }
+ size_t qbt_transmit_capacity(const struct qbt *q) {
+     return q->service && q->info.state==2?QBT_TX_CAPACITY-q->tx_length:0;

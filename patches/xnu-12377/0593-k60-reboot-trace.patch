@@ -1,0 +1,321 @@
+--- a/osfmk/kern/exception.c
++++ b/osfmk/kern/exception.c
+@@ -112,6 +112,73 @@
+ struct sheng_exc_record {char name[20]; uint32_t pid, type, esr, frames; uint64_t pc, lr, far, ret[12];};
+ struct sheng_exc_record sheng_exc_ring[4];
+ volatile uint32_t sheng_exc_count;
++
++void k60_sample_task_stacks(task_t task, int pid, const char *name);
++void
++k60_sample_task_stacks(task_t task, int pid, const char *name)
++{
++	if (!task || !task_lock_try(task)) {
++		return;
++	}
++	vm_map_t map = task->map;
++	if (!map) {
++		task_unlock(task);
++		return;
++	}
++	vm_map_reference(map);
++	struct {
++		uint64_t tid, pc, lr, fp;
++		int64_t trap;
++		uint32_t st;
++	} th[16];
++	unsigned n = 0, total = 0;
++	thread_t t;
++	queue_iterate(&task->threads, t, thread_t, task_threads) {
++		total++;
++		if (n >= 16) {
++			continue;
++		}
++		spl_t s = splsched();
++		thread_lock(t);
++		arm_saved_state_t *ss = find_user_regs(t);
++		if (ss != NULL) {
++			th[n].tid = t->thread_id;
++			th[n].st = (uint32_t)t->state;
++			th[n].pc = get_saved_state_pc(ss) & 0x00007fffffffffffULL;
++			th[n].lr = get_saved_state_lr(ss) & 0x00007fffffffffffULL;
++			th[n].fp = get_saved_state_fp(ss);
++			th[n].trap = (int64_t)get_saved_state_reg(ss, 16);
++			n++;
++		}
++		thread_unlock(t);
++		splx(s);
++	}
++	task_unlock(task);
++	printf("K60-STACK %s[%d] nthr=%u (sampled=%u)\n", name ? name : "?", pid, total, n);
++	for (unsigned i = 0; i < n; i++) {
++		uint64_t ret[8] = {};
++		uint64_t fp = th[i].fp;
++		for (unsigned nf = 0; nf < 8 && fp >= 0x100000000ULL && fp < 0x8000000000ULL && !(fp & 7); nf++) {
++			uint64_t pair[2] = {};
++			if (vm_map_read_user(map, fp, pair, sizeof(pair)) != KERN_SUCCESS) {
++				break;
++			}
++			ret[nf] = pair[1] & 0x00007fffffffffffULL;
++			if (pair[0] <= fp) {
++				break;
++			}
++			fp = pair[0];
++		}
++		printf("  T%u(tid=%llu st=0x%x trap=%lld) pc=0x%llx lr=0x%llx f=%llx,%llx,%llx,%llx,%llx,%llx,%llx,%llx\n",
++		    i, (unsigned long long)th[i].tid, th[i].st, (long long)th[i].trap,
++		    (unsigned long long)th[i].pc, (unsigned long long)th[i].lr,
++		    (unsigned long long)ret[0], (unsigned long long)ret[1],
++		    (unsigned long long)ret[2], (unsigned long long)ret[3],
++		    (unsigned long long)ret[4], (unsigned long long)ret[5],
++		    (unsigned long long)ret[6], (unsigned long long)ret[7]);
++	}
++	vm_map_deallocate(map);
++}
+ 
+ bool panic_on_exception_triage = false;
+ 
+@@ -970,7 +1037,7 @@
+ 	}
+ #ifdef MACH_BSD
+ 	/* Processes whose exceptions are dumped: launchd, plus the comma-separated names in sheng-exc-name. */
+-	char sheng_exc_names[96] = "backboardd,chronod,liveactivitiesd";
++	char sheng_exc_names[96] = "SpringBoard,backboardd,devicerecoverytool";
+ 	PE_parse_boot_argn("sheng-exc-name", sheng_exc_names, sizeof(sheng_exc_names));
+ 	bool sheng_exc_match = false;
+ 	if (get_bsdtask_info(task)) {
+--- a/bsd/kern/kern_exec.c
++++ b/bsd/kern/kern_exec.c
+@@ -972,6 +972,8 @@
+ 	 * this being overridden.
+ 	 */
+ 	set_crash_behavior_from_bootarg(p);
++	extern void k60_track_exec(int pid, int ppid, const char *name);
++	k60_track_exec(proc_getpid(p), p->p_ppid, p->p_comm);
+ }
+ 
+ #if __has_feature(ptrauth_calls)
+--- a/bsd/kern/kern_exit.c
++++ b/bsd/kern/kern_exit.c
+@@ -1657,7 +1657,13 @@
+ 		panic("%s: Process %s with pid %d exited on error with code 0x%x.",
+ 		    __FUNCTION__, p->p_comm, proc_getpid(p), rv);
+ 	}
+ #endif
++	if (rv != 0) {
++		extern void k60_track_exit(int pid, const char *name, int rv, uint32_t ns, uint64_t code);
++		k60_track_exit(proc_getpid(p), proc_best_name(p), rv,
++		    exit_reason ? exit_reason->osr_namespace : 0,
++		    exit_reason ? exit_reason->osr_code : 0);
++	}
+ 
+ 	/*
+ 	 * If a thread in this task has already
+--- a/bsd/kern/kern_xxx.c
++++ b/bsd/kern/kern_xxx.c
+@@ -102,6 +102,154 @@
+ extern void reset_osvariant_status(void);
+ extern void reset_osreleasetype(void);
+ 
++static const char * const k60_key_names[] = {
++	"SpringBoard", "backboardd", "runningboardd", "usermanagerd",
++	"containermanage", "securityd", "logd", "lsd",
++	"keybagd", "mobileassetd", "PurpleBuddy", "datamigrator"
++};
++#define K60_KEY_N (sizeof(k60_key_names) / sizeof(k60_key_names[0]))
++static volatile uint32_t k60_key_execs[K60_KEY_N];
++static volatile int k60_key_last_pid[K60_KEY_N];
++static volatile uint32_t k60_key_exits[K60_KEY_N];
++static volatile int k60_key_last_rv[K60_KEY_N];
++static volatile uint32_t k60_key_last_ns[K60_KEY_N];
++static volatile uint64_t k60_key_last_code[K60_KEY_N];
++
++struct k60_exit_rec {
++	int pid;
++	int rv;
++	uint32_t ns;
++	uint64_t code;
++	char name[20];
++};
++#define K60_EXIT_RING_N 16
++static struct k60_exit_rec k60_exit_ring[K60_EXIT_RING_N];
++static volatile uint32_t k60_exit_ring_cnt;
++
++/* Run 35: ring of the last K60_EXEC_RING_N exec()s, so a failing launch can
++ * be bracketed by sequence number even when its name is not a tracked key. */
++struct k60_exec_rec {
++	uint32_t seq;
++	int pid;
++	int ppid;
++	char name[20];
++};
++#define K60_EXEC_RING_N 64
++static struct k60_exec_rec k60_exec_ring[K60_EXEC_RING_N];
++static volatile uint32_t k60_exec_seq;
++
++
++static int
++k60_match_key(const char *name)
++{
++	if (!name) return -1;
++	for (unsigned i = 0; i < K60_KEY_N; i++) {
++		if (strncmp(name, k60_key_names[i], strlen(k60_key_names[i])) == 0) {
++			return (int)i;
++		}
++	}
++	return -1;
++}
++
++void
++k60_dump_exec_ring(void)
++{
++	uint32_t total = k60_exec_seq;
++	uint32_t n = total < K60_EXEC_RING_N ? total : K60_EXEC_RING_N;
++	printf("K60-EXEC-RING: total=%u showing=%u\n", total, n);
++	for (uint32_t i = 0; i < n; i++) {
++		uint32_t slot = (total - n + i) % K60_EXEC_RING_N;
++		struct k60_exec_rec *r = &k60_exec_ring[slot];
++		printf("  E%u pid=%d ppid=%d %s\n", r->seq, r->pid, r->ppid, r->name);
++	}
++}
++
++void
++k60_track_exec(int pid, int ppid, const char *name)
++{
++	int idx = k60_match_key(name);
++	if (idx >= 0) {
++		__atomic_fetch_add(&k60_key_execs[idx], 1, __ATOMIC_RELAXED);
++		k60_key_last_pid[idx] = pid;
++	}
++	{
++		uint32_t slot = __atomic_fetch_add(&k60_exec_seq, 1, __ATOMIC_RELAXED);
++		struct k60_exec_rec *rec = &k60_exec_ring[slot % K60_EXEC_RING_N];
++		rec->seq = slot + 1;
++		rec->pid = pid;
++		rec->ppid = ppid;
++		strlcpy(rec->name, name ? name : "?", sizeof(rec->name));
++	}
++	/* fall through: the ring records every exec, key match or not */
++}
++
++void
++k60_track_exit(int pid, const char *name, int rv, uint32_t ns, uint64_t code)
++{
++	int sig = WTERMSIG(rv);
++	int idx = k60_match_key(name);
++	if (idx >= 0 && sig != SIGKILL) {
++		__atomic_fetch_add(&k60_key_exits[idx], 1, __ATOMIC_RELAXED);
++		k60_key_last_rv[idx] = rv;
++		k60_key_last_ns[idx] = ns;
++		k60_key_last_code[idx] = code;
++	}
++	if (sig != SIGKILL) {
++		uint32_t slot = __atomic_fetch_add(&k60_exit_ring_cnt, 1, __ATOMIC_RELAXED);
++		if (slot < K60_EXIT_RING_N) {
++			k60_exit_ring[slot].pid = pid;
++			k60_exit_ring[slot].rv = rv;
++			k60_exit_ring[slot].ns = ns;
++			k60_exit_ring[slot].code = code;
++			strlcpy(k60_exit_ring[slot].name, name ? name : "?", sizeof(k60_exit_ring[slot].name));
++		}
++	}
++}
++
++struct sheng_exc_record {
++	char name[20];
++	uint32_t pid, type, esr, frames;
++	uint64_t pc, lr, far, ret[12];
++};
++extern struct sheng_exc_record sheng_exc_ring[4];
++extern volatile uint32_t sheng_exc_count;
++
++void
++k60_print_live_daemons(void)
++{
++	uint32_t ec = sheng_exc_count;
++	printf("K60-LIVE-PROC: SB=%u/%u(p%d) BB=%u/%u(p%d) RB=%u/%u lsd=%u/%u PB=%u/%u exc=%u\n",
++	    k60_key_execs[0], k60_key_exits[0], k60_key_last_pid[0],
++	    k60_key_execs[1], k60_key_exits[1], k60_key_last_pid[1],
++	    k60_key_execs[2], k60_key_exits[2],
++	    k60_key_execs[7], k60_key_exits[7],
++	    k60_key_execs[10], k60_key_exits[10], ec);
++	if (ec > 0) {
++		struct sheng_exc_record *r = &sheng_exc_ring[(ec - 1) & 3];
++		printf("K60-LIVE-EXC: %s[%u] t=%u esr=0x%x pc=0x%llx lr=0x%llx\n",
++		    r->name, r->pid, r->type, r->esr,
++		    (unsigned long long)r->pc, (unsigned long long)r->lr);
++	}
++}
++
++extern void k60_sample_task_stacks(task_t task, int pid, const char *name);
++void
++k60_sample_ui_stacks(void)
++{
++	static const unsigned idxs[] = { 0, 1, 2, 7 }; /* SpringBoard, backboardd, runningboardd, lsd */
++	for (unsigned k = 0; k < sizeof(idxs) / sizeof(idxs[0]); k++) {
++		int pid = k60_key_last_pid[idxs[k]];
++		if (pid <= 1) {
++			continue;
++		}
++		proc_t pr = proc_find(pid);
++		if (pr != PROC_NULL) {
++			k60_sample_task_stacks(proc_task(pr), pid, k60_key_names[idxs[k]]);
++			proc_rele(pr);
++		}
++	}
++}
++
+ int
+ reboot(struct proc *p, struct reboot_args *uap, __unused int32_t *retval)
+ {
+@@ -151,6 +299,51 @@
+ #endif
+ #endif
+ 	if (!error) {
++		extern volatile uint64_t native_aks_opened_count;
++		extern volatile uint64_t native_aks_open_refused_count;
++		extern volatile uint64_t native_aks_call_count;
++		extern volatile uint32_t native_aks_last_selector;
++		extern volatile int32_t native_aks_last_result;
++		char extra_msg[128] = {0};
++		const char *mstr = message;
++		if (!mstr && uap->msg != USER_ADDR_NULL) {
++			size_t edummy = 0;
++			if (copyinstr(uap->msg, extra_msg, sizeof(extra_msg), &edummy) == 0) {
++				mstr = extra_msg;
++			}
++		}
++		printf("\nK60-DAEMONS:\n");
++		for (unsigned i = 0; i < K60_KEY_N; i++) {
++			printf("  %-15s exec=%u(p%d) exit=%u(s%d/e%d ns%u/0x%llx)\n",
++			    k60_key_names[i], k60_key_execs[i], k60_key_last_pid[i],
++			    k60_key_exits[i], WTERMSIG(k60_key_last_rv[i]), WEXITSTATUS(k60_key_last_rv[i]),
++			    k60_key_last_ns[i], (unsigned long long)k60_key_last_code[i]);
++		}
++		uint32_t nexc = sheng_exc_count < 4 ? sheng_exc_count : 4;
++		printf("K60-SB-EXC (total=%u):\n", sheng_exc_count);
++		for (uint32_t i = 0; i < nexc; i++) {
++			struct sheng_exc_record *r = &sheng_exc_ring[i];
++			printf("  %s[%u] t=%u esr=0x%x pc=0x%llx lr=0x%llx\n",
++			    r->name, r->pid, r->type, r->esr,
++			    (unsigned long long)r->pc, (unsigned long long)r->lr);
++			printf("    r0=0x%llx r1=0x%llx r2=0x%llx r3=0x%llx\n",
++			    (unsigned long long)r->ret[0], (unsigned long long)r->ret[1],
++			    (unsigned long long)r->ret[2], (unsigned long long)r->ret[3]);
++		}
++		printf("K60-AKS: open=%llu ref=%llu call=%llu last_sel=%u last_rc=0x%x\n",
++		    (unsigned long long)native_aks_opened_count, (unsigned long long)native_aks_open_refused_count,
++		    (unsigned long long)native_aks_call_count, native_aks_last_selector, (unsigned)native_aks_last_result);
++		{
++			extern volatile uint32_t k60_disp_stage, k60_disp_start_ok, k60_disp_def_ok, k60_disp_dt_ok;
++			extern volatile uint32_t k60_disp_pm_rc, k60_disp_clients, k60_disp_swaps_ok, k60_disp_swaps_rej;
++			extern volatile uint32_t k60_disp_transfers, k60_disp_retires, k60_disp_vsyncs;
++			printf("K60-DISP: stg=%u start=%u def=%u dt=%u pm=0x%x cli=%u ok=%u rej=%u xfer=%u ret=%u vsync=%u\n",
++			    k60_disp_stage, k60_disp_start_ok, k60_disp_def_ok, k60_disp_dt_ok, k60_disp_pm_rc,
++			    k60_disp_clients, k60_disp_swaps_ok, k60_disp_swaps_rej,
++			    k60_disp_transfers, k60_disp_retires, k60_disp_vsyncs);
++		}
++		panic("K60-REBOOT-TRAP: pid=%d (%s) ppid=%d opt=0x%x msg=%s",
++		    proc_getpid(p), proc_best_name(p), p->p_ppid, uap->opt, mstr ? mstr : "(null)");
+ 		OSBitOrAtomic(P_REBOOT, &p->p_flag);  /* No more signals for this proc */
+ 		error = reboot_kernel(uap->opt, message);
+ 	}

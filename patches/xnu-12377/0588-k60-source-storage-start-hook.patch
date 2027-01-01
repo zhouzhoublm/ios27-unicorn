@@ -1,0 +1,14 @@
+--- a/bsd/kern/bsd_init.c
++++ b/bsd/kern/bsd_init.c
+@@ -1335,6 +1335,11 @@
+ 	if (result == KERN_SUCCESS) {
+ 		extern void qbt_k60_start(void);
+ 		qbt_k60_start();
++		/* K60 iOS 27: start source-built storage (NativeUfs) before USB log
++		 * takeover so Apps SMMUv2 stream 0xe0 is configured before K60 USBLOG
++		 * touches the shared SMMU. Fail-closed unless native-source-storage=1. */
++		extern void native_source_storage_start(void);
++		native_source_storage_start();
+ 		/* K60 USB log channel: threads exist now, so the CDC console worker
+ 		 * the arm_init probe measured may start (boot-arg k60_usblog=2). */
+ 		extern void k60_usblog_start(void);

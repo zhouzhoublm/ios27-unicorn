@@ -1,0 +1,244 @@
+--- a/osfmk/ipc/mach_msg.c
++++ b/osfmk/ipc/mach_msg.c
+@@ -760,15 +760,40 @@
+ 		int k60_spid = task_pid(current_task());
+ 
+ 		if (k60_spid > 1 && k60_spid == k60_sb_pid) {
+-			char *k60_body = (char *)k60_hdr + sizeof(mach_msg_header_t);
+-			int k60_blen = (int)k60_hdr->msgh_size -
+-			    (int)sizeof(mach_msg_header_t);
++			mach_msg_size_t k60_kdata;
++			char *k60_body = (char *)ikm_udata_from_header(kmsg);
++			int k60_blen;
++			int k60_kind = 0;
++			ipc_port_t k60_dport = k60_hdr->msgh_remote_port;
+ 
++			if (k60_hdr->msgh_bits & MACH_MSGH_BITS_COMPLEX) {
++				mach_msg_kbase_t *k60_kb = mach_msg_header_to_kbase(k60_hdr);
++
++				k60_kdata = (mach_msg_size_t)(sizeof(mach_msg_kbase_t) +
++				    k60_kb->msgb_dsc_count * sizeof(mach_msg_kdescriptor_t));
++			} else {
++				k60_kdata = (mach_msg_size_t)sizeof(mach_msg_header_t);
++			}
++			k60_blen = (int)k60_hdr->msgh_size - (int)k60_kdata;
+ 			if (k60_blen < 0) {
+ 				k60_blen = 0;
+ 			}
+-			if (k60_blen > 48) {
+-				k60_blen = 48;
++			if (k60_blen > 128) {
++				k60_blen = 128;
++			}
++			if (k60_dport != IP_NULL) {
++				if (ip_in_a_space(k60_dport)) {
++					k60_kind |= 1;
++				}
++				if (ip_in_space_noauth(k60_dport, ipc_space_kernel)) {
++					k60_kind |= 2;
++				}
++				if (ip_in_space_noauth(k60_dport, ipc_space_reply)) {
++					k60_kind |= 4;
++				}
++				if (ip_is_kobject(k60_dport)) {
++					k60_kind |= 8;
++				}
+ 			}
+ 			k60_slot = k60_note_msgsend(k60_spid,
+ 			    (int)ipc_port_get_receiver_task(k60_hdr->msgh_remote_port, NULL),
+@@ -776,6 +801,19 @@
+ 			    (int)k60_hdr->msgh_id,
+ 			    (unsigned long long)k60_hdr->msgh_local_port,
+ 			    k60_body, k60_blen);
++			{
++				extern void k60_note_destkind(int tid, int msgid, int rpid,
++				    unsigned long long port, int kind);
++				int k60_drpid = (int)ipc_port_get_receiver_task(
++				    k60_dport, NULL);
++
++				if (k60_drpid <= 1) {
++					k60_note_destkind((int)thread_tid(current_thread()),
++					    (int)k60_hdr->msgh_id, k60_drpid,
++					    (unsigned long long)k60_hdr->msgh_local_port,
++					    k60_kind);
++				}
++			}
+ 		}
+ 	}
+ 
+--- a/bsd/kern/kern_xxx.c
++++ b/bsd/kern/kern_xxx.c
+@@ -281,6 +281,39 @@
+ static volatile uint32_t k60_msg_body_prints;
+ static volatile uint32_t k60_msg_fail_total;
+ 
++/* Run 49: per-thread last send (never cleared on receive), with the first 64
++ * body bytes and a destination-port kind, so the main thread's blocking send
++ * can still be read when the pending slot has already been reused. */
++#define K60_THR_N 64
++struct k60_thr {
++	volatile int used;
++	int tid;
++	int rpid;
++	int msgid;
++	int rc;
++	uint32_t seq;
++	unsigned long long port;
++	int blen;
++	unsigned char body[64];
++};
++static struct k60_thr k60_thr[K60_THR_N];
++static volatile uint32_t k60_kind_prints;
++
++void
++k60_note_destkind(int tid, int msgid, int rpid, unsigned long long port, int kind)
++{
++	uint32_t n;
++
++	if (rpid > 1) {
++		return;
++	}
++	n = __atomic_fetch_add(&k60_kind_prints, 1, __ATOMIC_RELAXED);
++	if (n < 96) {
++		printf("K60-DESTKIND: tid=%d id=0x%x rpid=%d port=%08x kind=0x%x\n",
++		    tid, msgid, rpid, (uint32_t)port, kind);
++	}
++}
++
+ int
+ k60_note_msgsend(int spid, int rpid, int tid, int msgid,
+     unsigned long long reply_port, const char *body, int blen)
+@@ -294,6 +327,50 @@
+ 	}
+ 	s = __atomic_fetch_add(&k60_msg_seq, 1, __ATOMIC_RELAXED);
+ 	__atomic_fetch_add(&k60_msg_out_total, 1, __ATOMIC_RELAXED);
++	{
++		int ti;
++		int lim = (body != NULL && blen > 0) ? blen : 0;
++		int j;
++
++		if (lim > 64) {
++			lim = 64;
++		}
++		for (ti = 0; ti < K60_THR_N; ti++) {
++			if (k60_thr[ti].used && k60_thr[ti].tid == tid) {
++				break;
++			}
++		}
++		if (ti == K60_THR_N) {
++			for (ti = 0; ti < K60_THR_N; ti++) {
++				if (!k60_thr[ti].used) {
++					break;
++				}
++			}
++		}
++		if (ti == K60_THR_N) {
++			uint32_t oldest = 0xffffffffU;
++			int oi = 0;
++
++			for (ti = 0; ti < K60_THR_N; ti++) {
++				if (k60_thr[ti].seq < oldest) {
++					oldest = k60_thr[ti].seq;
++					oi = ti;
++				}
++			}
++			ti = oi;
++		}
++		k60_thr[ti].used = 1;
++		k60_thr[ti].tid = tid;
++		k60_thr[ti].rpid = rpid;
++		k60_thr[ti].msgid = msgid;
++		k60_thr[ti].rc = 0x7fffffff;
++		k60_thr[ti].seq = s + 1;
++		k60_thr[ti].port = reply_port;
++		k60_thr[ti].blen = lim;
++		for (j = 0; j < lim; j++) {
++			k60_thr[ti].body[j] = (unsigned char)body[j];
++		}
++	}
+ 
+ 	if (rpid == 1 && body != NULL && blen > 0) {
+ 		uint32_t n = __atomic_fetch_add(&k60_msg_body_prints, 1,
+@@ -352,6 +429,19 @@
+ 		return;
+ 	}
+ 	k60_pend[slot].rc = rc;
++	{
++		int ti;
++
++		for (ti = 0; ti < K60_THR_N; ti++) {
++			if (k60_thr[ti].used &&
++			    k60_thr[ti].tid == k60_pend[slot].tid &&
++			    k60_thr[ti].seq == k60_pend[slot].seq &&
++			    k60_thr[ti].rc == 0x7fffffff) {
++				k60_thr[ti].rc = rc;
++				break;
++			}
++		}
++	}
+ 	if (rc != 0) {
+ 		/* a send that failed will never be answered; free the slot */
+ 		__atomic_fetch_add(&k60_msg_fail_total, 1, __ATOMIC_RELAXED);
+@@ -483,6 +573,24 @@
+ 		    k60_pend[i].msgid, k60_pend[i].rc, k60_pend[i].port);
+ 	}
+ 	printf("K60-PEND-END: waiting=%u\n", waiting);
++	for (i = 0; i < K60_THR_N; i++) {
++		char line[65];
++		int j;
++
++		if (!k60_thr[i].used) {
++			continue;
++		}
++		for (j = 0; j < k60_thr[i].blen && j < 64; j++) {
++			unsigned char c = k60_thr[i].body[j];
++
++			line[j] = (c >= 0x20 && c < 0x7f) ? (char)c : '.';
++		}
++		line[j] = 0;
++		printf("K60-THR: tid=%d rpid=%d id=0x%x rc=0x%x port=%08x blen=%d [%s]\n",
++		    k60_thr[i].tid, k60_thr[i].rpid, k60_thr[i].msgid,
++		    k60_thr[i].rc, (uint32_t)k60_thr[i].port,
++		    k60_thr[i].blen, line);
++	}
+ }
+ 
+ int
+--- a/osfmk/kern/exception.c
++++ b/osfmk/kern/exception.c
+@@ -156,9 +156,9 @@
+ 	task_unlock(task);
+ 	printf("K60-STACK %s[%d] nthr=%u (sampled=%u)\n", name ? name : "?", pid, total, n);
+ 	for (unsigned i = 0; i < n; i++) {
+-		uint64_t ret[8] = {};
++		uint64_t ret[24] = {};
+ 		uint64_t fp = th[i].fp;
+-		for (unsigned nf = 0; nf < 8 && fp >= 0x100000000ULL && fp < 0x8000000000ULL && !(fp & 7); nf++) {
++		for (unsigned nf = 0; nf < 24 && fp >= 0x100000000ULL && fp < 0x8000000000ULL && !(fp & 7); nf++) {
+ 			uint64_t pair[2] = {};
+ 			if (vm_map_read_user(map, fp, pair, sizeof(pair)) != KERN_SUCCESS) {
+ 				break;
+@@ -169,13 +169,21 @@
+ 			}
+ 			fp = pair[0];
+ 		}
+-		printf("  T%u(tid=%llu st=0x%x trap=%lld) pc=0x%llx lr=0x%llx f=%llx,%llx,%llx,%llx,%llx,%llx,%llx,%llx\n",
++		printf("  T%u(tid=%llu st=0x%x trap=%lld) pc=0x%llx lr=0x%llx f=%llx,%llx,%llx,%llx,%llx,%llx,%llx,%llx,%llx,%llx,%llx,%llx,%llx,%llx,%llx,%llx,%llx,%llx,%llx,%llx,%llx,%llx,%llx,%llx\n",
+ 		    i, (unsigned long long)th[i].tid, th[i].st, (long long)th[i].trap,
+ 		    (unsigned long long)th[i].pc, (unsigned long long)th[i].lr,
+ 		    (unsigned long long)ret[0], (unsigned long long)ret[1],
+ 		    (unsigned long long)ret[2], (unsigned long long)ret[3],
+ 		    (unsigned long long)ret[4], (unsigned long long)ret[5],
+-		    (unsigned long long)ret[6], (unsigned long long)ret[7]);
++		    (unsigned long long)ret[6], (unsigned long long)ret[7],
++		    (unsigned long long)ret[8], (unsigned long long)ret[9],
++		    (unsigned long long)ret[10], (unsigned long long)ret[11],
++		    (unsigned long long)ret[12], (unsigned long long)ret[13],
++		    (unsigned long long)ret[14], (unsigned long long)ret[15],
++		    (unsigned long long)ret[16], (unsigned long long)ret[17],
++		    (unsigned long long)ret[18], (unsigned long long)ret[19],
++		    (unsigned long long)ret[20], (unsigned long long)ret[21],
++		    (unsigned long long)ret[22], (unsigned long long)ret[23]);
+ 	}
+ 	vm_map_deallocate(map);
+ }

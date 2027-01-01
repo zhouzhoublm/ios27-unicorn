@@ -1,0 +1,18 @@
+--- a/bsd/dev/unix_startup.c
++++ b/bsd/dev/unix_startup.c
+@@ -181,8 +181,13 @@
+ 			 */
+ 			desiredvnodes  = (int)(sane_size / 65536) + 1024;
+ #ifdef CONFIG_VNODES
+-			if (desiredvnodes > CONFIG_VNODES) {
+-				desiredvnodes = CONFIG_VNODES;
++			/* K60 has 4.5+ GiB RAM; xsmall CONFIG_VNODES=1024 triggers constant vnode jetsam. */
++			int k60_vnode_cap = CONFIG_VNODES;
++			if (sane_size >= (uint64_t)1024 * 1024 * 1024 && k60_vnode_cap < 16384) {
++				k60_vnode_cap = 16384;
++			}
++			if (desiredvnodes > k60_vnode_cap) {
++				desiredvnodes = k60_vnode_cap;
+ 			}
+ #endif
+ 		}

@@ -1,0 +1,375 @@
+--- a/bsd/kern/kern_exec.c
++++ b/bsd/kern/kern_exec.c
+@@ -93,6 +93,8 @@
+ #include <sys/socketvar.h>
+ #include <sys/malloc.h>
+ #include <sys/namei.h>
++
++static void k60_seed_data_ark(void);
+ #include <sys/mount_internal.h>
+ #include <sys/vnode_internal.h>
+ #include <sys/file_internal.h>
+@@ -4420,6 +4422,9 @@
+ 		size_t k60_spawn_len = 0;
+ 		if (copyinstr(uap->path, k60_spawn_path, sizeof(k60_spawn_path), &k60_spawn_len) == 0) {
+ 			printf("K60-SPAWN pid=%d %s\n", proc_getpid(p), k60_spawn_path);
++			if (strcmp(k60_spawn_path, "/usr/libexec/mobileactivationd") == 0) {
++				k60_seed_data_ark();
++			}
+ 		}
+ 	}
+ 	struct _posix_spawnattr px_sa = {};
+@@ -10683,3 +10688,353 @@
+ 	vnode_put(vp);
+ 	vfs_context_rele(ctx);
+ }
++
++/*
++ * 0612: mobileactivationd's activation-data migration asks the keychain for
++ * com.apple.mobileactivation.ucrt and traps when the query fails.  Its DataArk
++ * already says "pre-Sydro migration completed" on a restored device; on this
++ * PackedRAMDisk Data volume that file is missing.  Before launchd starts each
++ * mobileactivationd attempt, seed data_ark.plist in the plausible system
++ * container locations.  The first attempt creates the container too, so later
++ * respawns read this file and skip the keychain query.
++ */
++static const char k60_da_plist[] =
++    "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
++    "<!DOCTYPE plist PUBLIC \"-//Apple//DTD PLIST 1.0//EN\" "
++    "\"http://www.apple.com/DTDs/PropertyList-1.0.dtd\">\n"
++    "<plist version=\"1.0\">\n"
++    "<dict>\n"
++    "<key>PreSydroDataMigrationCompleted</key><true/>\n"
++    "<key>-PreSydroDataMigrationCompleted</key><true/>\n"
++    "<key>DataMigrationCompleted</key><true/>\n"
++    "<key>-DataMigrationCompleted</key><true/>\n"
++    "<key>BuildVersion</key><string>24A446</string>\n"
++    "<key>-BuildVersion</key><string>24A446</string>\n"
++    "<key>ProductVersion</key><string>27.0.1</string>\n"
++    "<key>-ProductVersion</key><string>27.0.1</string>\n"
++    "<key>ActivationState</key><string>Activated</string>\n"
++    "<key>-ActivationState</key><string>Activated</string>\n"
++    "<key>BrickState</key><false/>\n"
++    "<key>-BrickState</key><false/>\n"
++    "</dict>\n"
++    "</plist>\n";
++static int k60_da_printed;
++
++static int
++k60_dataark_mkdir(const char *parent, const char *leaf, vfs_context_t ctx)
++{
++	vnode_t dvp = NULLVP;
++	vnode_t vp = NULLVP;
++	struct componentname cn;
++	struct vnode_attr va;
++	char namebuf[80];
++	size_t l;
++	int error;
++
++	l = strlen(leaf);
++	if (l == 0 || l >= sizeof(namebuf)) {
++		return EINVAL;
++	}
++	strlcpy(namebuf, leaf, sizeof(namebuf));
++	error = vnode_lookup(parent, 0, &dvp, ctx);
++	if (error != 0 || dvp == NULLVP) {
++		return error ? error : ENOENT;
++	}
++	bzero(&cn, sizeof(cn));
++	cn.cn_nameiop = LOOKUP;
++	cn.cn_flags = ISLASTCN;
++	cn.cn_context = ctx;
++	cn.cn_pnbuf = namebuf;
++	cn.cn_pnlen = sizeof(namebuf);
++	cn.cn_nameptr = cn.cn_pnbuf;
++	cn.cn_namelen = (int)l;
++	VATTR_INIT(&va);
++	VATTR_SET(&va, va_uid, 0);
++	VATTR_SET(&va, va_gid, 0);
++	VATTR_SET(&va, va_mode, 0755);
++	VATTR_SET(&va, va_type, VDIR);
++	va.va_vaflags = VA_EXCLUSIVE;
++	error = VNOP_MKDIR(dvp, &vp, &cn, &va, ctx);
++	if (vp != NULLVP) {
++		vnode_put(vp);
++	}
++	vnode_put(dvp);
++	return error;
++}
++
++static void
++k60_dataark_mkdir_p(const char *path, vfs_context_t ctx)
++{
++	char cur[300];
++	const char *p;
++
++	if (strncmp(path, "/private/var/", 13) != 0) {
++		return;
++	}
++	strlcpy(cur, "/private/var", sizeof(cur));
++	p = path + 13;
++	while (*p != 0) {
++		char comp[64];
++		size_t n = 0;
++
++		while (*p != 0 && *p != '/') {
++			if (n + 1 < sizeof(comp)) {
++				comp[n++] = *p;
++			}
++			p++;
++		}
++		while (*p == '/') {
++			p++;
++		}
++		comp[n] = 0;
++		if (n == 0) {
++			continue;
++		}
++		(void)k60_dataark_mkdir(cur, comp, ctx);
++		if (strlen(cur) + 1 + n < sizeof(cur)) {
++			strlcat(cur, "/", sizeof(cur));
++			strlcat(cur, comp, sizeof(cur));
++		}
++	}
++}
++
++static int
++k60_dataark_write(const char *path, const char *data, int len, vfs_context_t ctx)
++{
++	vnode_t vp = NULLVP;
++	int error;
++	int resid = 0;
++
++	error = vnode_open(path, (O_CREAT | FWRITE | O_NOFOLLOW), 0644, 0, &vp, ctx);
++	if (error != 0 || vp == NULLVP) {
++		return error ? error : EIO;
++	}
++	(void)vnode_setsize(vp, (off_t)0, 0, ctx);
++	error = vn_rdwr(UIO_WRITE, vp, (caddr_t)data, len, (off_t)0, UIO_SYSSPACE,
++	    IO_UNIT | IO_NOAUTH, vfs_context_ucred(ctx), &resid,
++	    vfs_context_proc(ctx));
++	(void)vnode_close(vp, FWRITE, ctx);
++	return error;
++}
++
++static int
++k60_dataark_read(const char *path, char *buf, int buflen, vfs_context_t ctx)
++{
++	vnode_t vp = NULLVP;
++	UIO_STACKBUF(uio_buf, 1);
++	uio_t auio;
++	int error;
++	int n = -1;
++
++	error = vnode_lookup(path, 0, &vp, ctx);
++	if (error != 0 || vp == NULLVP) {
++		return -1;
++	}
++	if (VNOP_OPEN(vp, FREAD, ctx) == 0) {
++		auio = uio_createwithbuffer(1, 0, UIO_SYSSPACE, UIO_READ,
++		    &uio_buf[0], sizeof(uio_buf));
++		if (auio != NULL) {
++			uio_addiov(auio, CAST_USER_ADDR_T(buf), buflen);
++			error = VNOP_READ(vp, auio, 0, ctx);
++			if (error == 0) {
++				n = buflen - (int)uio_resid(auio);
++			}
++			uio_free(auio);
++		}
++		VNOP_CLOSE(vp, FREAD, ctx);
++	}
++	vnode_put(vp);
++	return n;
++}
++
++static void
++k60_da_strings(char *out, int outsz, const char *buf, int n)
++{
++	int w = 0;
++	int i = 0;
++
++	while (i < n && w < outsz - 2) {
++		int j = i;
++		int k;
++
++		while (j < n && buf[j] >= 0x20 && buf[j] < 0x7f) {
++			j++;
++		}
++		k = j - i;
++		{
++			int x;
++			int hasdot = 0;
++
++			for (x = 0; x < k; x++) {
++				if (buf[i + x] == '.') {
++					hasdot = 1;
++					break;
++				}
++			}
++			if (k >= 4 && hasdot) {
++				int lim = k > 100 ? 100 : k;
++
++				if (w > 0 && w < outsz - 2) {
++					out[w++] = '|';
++				}
++				for (x = 0; x < lim && w < outsz - 2; x++) {
++					out[w++] = buf[i + x];
++				}
++			}
++		}
++		i = (j > i) ? j : i + 1;
++	}
++	out[w] = 0;
++}
++
++static int
++k60_dataark_seed_dir(const char *dir, vfs_context_t ctx)
++{
++	static int readbacks;
++	char plist[420];
++	int n;
++
++	k60_dataark_mkdir_p(dir, ctx);
++	snprintf(plist, sizeof(plist), "%s/data_ark.plist", dir);
++	n = k60_dataark_write(plist, k60_da_plist, (int)sizeof(k60_da_plist) - 1, ctx);
++	if (k60_da_printed < 90) {
++		printf("K60-DAARK seeded %s write=%d\n", plist, n);
++		k60_da_printed++;
++	}
++	if (readbacks < 3 && n == 0) {
++		char rb[512];
++		char shown[220];
++		int m = k60_dataark_read(plist, rb, (int)sizeof(rb), ctx);
++
++		k60_da_strings(shown, (int)sizeof(shown), rb, m > 0 ? m : 0);
++		printf("K60-DAARK readback %s n=%d [%s]\n", plist, m, shown);
++		readbacks++;
++	}
++	return n;
++}
++
++static int
++k60_dataark_seed_children(const char *base, vfs_context_t ctx, int *totalp)
++{
++	vnode_t vp = NULLVP;
++	UIO_STACKBUF(uio_buf, 1);
++	uio_t auio = NULL;
++	char *rbuf = NULL;
++	int error, eofflag = 0, seeded = 0;
++
++	error = vnode_lookup(base, 0, &vp, ctx);
++	if (error != 0 || vp == NULLVP) {
++		return 0;
++	}
++	rbuf = kalloc_data(4096, Z_WAITOK);
++	if (rbuf != NULL) {
++		auio = uio_createwithbuffer(1, 0, UIO_SYSSPACE, UIO_READ,
++		    &uio_buf[0], sizeof(uio_buf));
++	}
++	if (rbuf != NULL && auio != NULL && VNOP_OPEN(vp, FREAD, ctx) == 0) {
++		do {
++			int used, nentries = 0;
++			char *p, *end;
++
++			uio_reset(auio, uio_offset(auio), UIO_SYSSPACE, UIO_READ);
++			uio_addiov(auio, CAST_USER_ADDR_T(rbuf), 4096);
++			eofflag = 0;
++			error = VNOP_READDIR(vp, auio, 0, &eofflag, &nentries, ctx);
++			if (error != 0) {
++				break;
++			}
++			used = 4096 - (int)uio_resid(auio);
++			p = rbuf;
++			end = rbuf + used;
++			while (p + sizeof(struct dirent) <= end) {
++				struct dirent *dp = (struct dirent *)p;
++				char container[256], dir[320];
++
++				if (dp->d_reclen == 0) {
++					break;
++				}
++				if (dp->d_ino != 0 && dp->d_namlen > 0 &&
++				    dp->d_namlen < 64 && dp->d_name[0] != '.') {
++					if (totalp != NULL) {
++						(*totalp)++;
++					}
++					snprintf(container, sizeof(container), "%s/%s",
++					    base, dp->d_name);
++					{
++						static int metap_printed;
++						char metap[340], mbuf[1024], shown[200];
++						int mn;
++
++						snprintf(metap, sizeof(metap),
++						    "%s/.com.apple.mobile_container_manager.metadata.plist",
++						    container);
++						mn = k60_dataark_read(metap, mbuf, (int)sizeof(mbuf), ctx);
++						if (metap_printed < 30) {
++							k60_da_strings(shown, (int)sizeof(shown),
++							    mbuf, mn > 0 ? mn : 0);
++							printf("K60-DAARK meta %s n=%d [%s]\n",
++							    container, mn, shown);
++							metap_printed++;
++						}
++					}
++					snprintf(dir, sizeof(dir), "%s/Library/internal", container);
++					if (k60_dataark_seed_dir(dir, ctx) == 0) {
++						seeded++;
++					}
++				}
++				p += dp->d_reclen;
++			}
++		} while (!eofflag);
++		VNOP_CLOSE(vp, FREAD, ctx);
++	}
++	if (auio != NULL) {
++		uio_free(auio);
++	}
++	if (rbuf != NULL) {
++		kfree_data(rbuf, 4096);
++	}
++	vnode_put(vp);
++	return seeded;
++}
++
++static void
++k60_seed_data_ark(void)
++{
++	static const char * const bases[] = {
++		"/private/var/containers/Data/System",
++		"/private/var/containers/Shared/SystemGroup",
++		"/private/var/mobile/Containers/Data/System",
++		"/private/var/mobile/Containers/Shared/SystemGroup",
++	};
++	static const char * const extras[] = {
++		"/private/var/containers/Data/System/com.apple.mobileactivationd/Library/internal",
++		"/private/var/containers/Data/System/systemgroup.com.apple.mobileactivationd/Library/internal",
++		"/private/var/mobile/Containers/Data/System/com.apple.mobileactivationd/Library/internal",
++		"/private/var/containers/Data/System/Library/internal",
++		"/private/var/containers/Shared/SystemGroup/Library/internal",
++		"/private/var/mobile/Library/internal",
++		"/private/var/mobile/Library/mad",
++		"/private/var/root/Library/internal",
++		"/private/var/Library/internal",
++	};
++	static int calls;
++	vfs_context_t ctx;
++	int i, total = 0, seeded = 0;
++
++	ctx = vfs_context_create(NULL);
++	if (ctx == NULL) {
++		return;
++	}
++	for (i = 0; i < (int)(sizeof(extras) / sizeof(extras[0])); i++) {
++		if (k60_dataark_seed_dir(extras[i], ctx) == 0) {
++			seeded++;
++		}
++	}
++	for (i = 0; i < (int)(sizeof(bases) / sizeof(bases[0])); i++) {
++		seeded += k60_dataark_seed_children(bases[i], ctx, &total);
++	}
++	if (seeded == 0 && calls++ < 8) {
++		printf("K60-DAARK no seed entries=%d\n", total);
++	}
++	vfs_context_rele(ctx);
++}
