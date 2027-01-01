@@ -1,15 +1,15 @@
 schema_version = 2
 
 [board]
-name = "mondrian"
+name = "unicorn"
 soc = "SM8475"
 soc_source = "sm8475"
 os_profile = "ios-27.0.1-24A446"
-description = "Redmi K60 (mondrian/SM8475): UniXNU UEFI bring-up"
-kit = "mondrian"
+description = "Xiaomi 12S Pro (unicorn/SM8475): Unified iOS 27 migration"
+kit = "unicorn"
 
 # The kernel and prelink inputs live in the OS profile (profiles/os/<os_profile>),
-# the SM8475 resources in the SoC source, and the board wiring in dts/mondrian.dts.
+# the SM8475 resources in the SoC source, and the board wiring in dts/unicorn.dts.
 [components]
 include = ["ArmDTPlatform", "ArmCpu", "XnuPrelink", "PongUfs"]
 
@@ -45,19 +45,20 @@ driver_records = "DEVELOPMENT_ARM64_PONG"
 pong_native_driver_source = "/tmp/k60build/pong-driver"
 
 [userdata]
-first_lba = 53342976
-last_lba = 61731583
+# Unicorn sda36, measured from /sys/block/sda/sda36/{start,size}; 4096-byte LBAs.
+first_lba = 3013120
+last_lba = 60945402
 lba_bytes = 4096
 windows = [{ "name" = "OS", "component" = "OS" }, { "name" = "SystemOS", "component" = "Cryptex1,SystemOS" }]
 
 [device_tree]
-source = "device:dts/mondrian.dts"
+source = "device:dts/unicorn.dts"
 include_dirs = ["soc:dts"]
 
 [firmware]
-config = "mondrian"
-dsc = "Platforms/Xiaomi/mondrianPkg/mondrian.dsc"
-fd = "Build/mondrianPkg/{target}_CLANGPDB/FV/SILICIUM_UEFI.fd"
+config = "unicorn"
+dsc = "Platforms/Xiaomi/unicornPkg/unicorn.dsc"
+fd = "Build/unicornPkg/{target}_CLANGPDB/FV/SILICIUM_UEFI.fd"
 patches = [
   # Five K60 fixes the pinned Mu_Basecore (6f805f2, release/202608) does not carry.
   # They live in the uefi repo as patch files and apply cleanly to the pin; applied here
@@ -99,7 +100,7 @@ DEVICE_MODEL = "0"
 ENABLE_SECUREBOOT = "0"
 MEMORY_PROTECTION = "TRUE"
 SHIP_MODE = "FALSE"
-BUILDID_STRING = "UniXNU-Mondrian"
+BUILDID_STRING = "UniXNU-Unicorn"
 
 [payload]
 volume = "UNIXNU"
@@ -256,51 +257,11 @@ trust_cache_sha256 = []
 # window is a board contract, so it moves once here for every line.
 "owned_memory_size" = "0x120000000"  # 4.5 GiB window (256 MiB below the 4.75 GiB step)
 
-# K60 live FDT: xiaomi_touch@0 on QUP0 SE4. These absolute resources are
-# metadata for the board-started driver, not an incomplete interrupt mapping.
-[adt.arm-io.pong-touch.string]
-compatible = "xiaomi,m11a-spi"
-
-[adt.arm-io.pong-touch.u64]
-spi-base = "0x990000"
-tlmm-base = "0xf000000"
-gcc-base = "0x100000"
-
-[adt.arm-io.pong-touch.u32]
-gpio-offset = "0x100000"
-avdd-gpio = 71
-max-x = 14400
-max-y = 32000
-
-[adt.arm-io.pong-touch.bytes]
-pins = "100000001100000012000000130000001500000014000000"
-
-# MISO, MOSI, SCLK, CS. SM8475/SM8475P data sheet 80-27620-1 Rev.AJ Table 2-4
-# (printed p44) maps QUP[4] L0..L3 to GPIO16/17/18/19, and Xiaomi
-# mondrian-s-oss pinctrl-cape.h confirms qup4 function slot1 on the same four
-# pads. The earlier 24-permutation scan (P-70) only showed which pad floats high
-# under a pull-up; it never proved a lane role, and its author replaced it with
-# this table (yibiya 2d3d023). The chip's own boot-option read-back is still the
-# only end-to-end proof, so a failed handshake means the pads or the rails are
-# wrong, not that this order is wrong.
-bitbang-pins = "10000000110000001200000013000000"
-
-# The PMIC key driver (patches/xnu/zzzz...-pong-physical-keys.patch) looks
-# /arm-io/pong-buttons up by exact name and asserts all six values. Until now
-# the node existed only as an uncommitted edit in the build-copy profile, so a
-# clean rebuild printed "Pong keys: DT node /arm-io/pong-buttons not found".
-# Values are the SM8475 SPMI addresses the driver already uses: PON at
-# 0xc400000, the PM8350 GPIO block at 0xc42d000 and the observer at 0xc440000;
-# pon-ppid 0x13 is the power key and volume-up-ppid 0x18d the volume-up key.
-[adt.arm-io.pong-buttons.u64]
-core-base = "0xc400000"
-cnfg-base = "0xc42d000"
-observer-base = "0xc440000"
-
-[adt.arm-io.pong-buttons.u32]
-ee = 0
-pon-ppid = "0x013"
-volume-up-ppid = "0x18d"
+# K60's pong-touch and pong-buttons ADT nodes are intentionally not copied:
+# unicorn uses FocalTech FTS (touch is disabled in dts/unicorn.dts) and its
+# volume-up key is TLMM GPIO 6, not pong's PON PPID 0x18d.  Add unicorn-specific
+# tables together with the input driver port.  The generic [adt.buttons] table
+# below is the OS contract and stays valid.
 
 # iOS buttons node. devicetree.py emits `buttons` only when board.toml carries
 # [adt.buttons.*]; without it userland cannot map the PMIC keys even though the
@@ -333,7 +294,7 @@ unixnu = "../UniXNU"
 
 [package.defconfig]
 "ipados-16.6.1-20G81" = "mondrian_defconfig"
-"ios-27.0.1-24A446" = "mondrian_ios27_defconfig"
+"ios-27.0.1-24A446" = "unicorn_ios27_defconfig"
 
 
 # ---------------------------------------------------------------------------
@@ -366,14 +327,14 @@ remove = [
 ]
 
 [os_overrides."ios-27.0.1-24A446".board]
-description = "Redmi K60 (mondrian/SM8475): iOS 27.0.1 (iPhone17,2) bring-up"
+description = "Xiaomi 12S Pro (unicorn/SM8475): iOS 27.0.1 (iPhone17,1) bring-up"
 
 [os_overrides."ios-27.0.1-24A446".components]
 # RamBlock and AppleKeyStoreState are compiled into libShengSourceStorage.a by build-sheng-source-storage.py.
 include = ["ArmDTPlatform", "ArmCpu", "XnuPrelink"]
 
 [os_overrides."ios-27.0.1-24A446".kernel]
-defconfig = "mondrian_ios27_defconfig"
+defconfig = "unicorn_ios27_defconfig"
 config_fragments = ["arch:configs/common.config", "soc:configs/sm8475.config", "os:configs/ios.config"]
 # The arch and OS layers bring arm64e, the 4 KiB tables, the Darwin 26 calls and
 # the prelink. The device series carries two upstream patches
@@ -396,7 +357,7 @@ patch_series = ["arch:patches/xnu/series", "soc:patches/xnu-12377/series", "os:p
 # build-k60-platform-archives.py drives those same recipes against the tree
 # this build just resolved, so the archives appear where the fileset step
 # looks for them.
-archives = ["build-corecrypto-14.py", "build-corecrypto-14.py --namespace", "component:ArmDTPlatform", "component:ArmCpu", "build-libpthread-kernel.py", "build-firehose-stub.py --tree .", "build-k60-platform-archives.py --tree .", "build-k60-fileset-reference.py --tree . --skip-build", "build-sheng-source-storage.py --tree .", "build-k60-legacy-display-archive.py --tree . --gpu-probe --gpu-probe-stage client", "build-k60-input-archive.py --tree .", "build-k60-battery-archive.py --tree .", "build-k60-wifi27-archive.py --tree ."]
+archives = ["build-corecrypto-14.py", "build-corecrypto-14.py --namespace", "component:ArmDTPlatform", "component:ArmCpu", "build-libpthread-kernel.py", "build-firehose-stub.py --tree .", "build-k60-platform-archives.py --tree .", "build-k60-fileset-reference.py --tree . --skip-build", "build-sheng-source-storage.py --tree ."]
 
 [kernel.prelink]
 # Copied from UniXNU-sheng board.toml on 2026-11-23: the profile roots plus the
@@ -456,73 +417,31 @@ driver_records = "DEVELOPMENT_ARM64_BCM2837"
 [os_overrides."ios-27.0.1-24A446".payload]
 title = "iOS 27"
 root_policies = "{tree}/build/sheng-source-storage/root-policies.bin"
+# iPhone17,1 24A446 StaticTrustCache (3821 entries) + Cryptex1,SystemTrustCache
+# (130 entries), assembled from the IM4P DERs by scripts/make-unicorn-trustcache.py.
 trust_cache_sha256 = [
-  "51cbff770e8c7d41d605be2ac90fb487d65034d3008f18207894208d20013881",
-  "112a29a6ba5c9816bd9bef7b1abf1e4e4562597c4cce432920788ebd8753bf2b",
-  "c404c9f305a3a880d43005130d352af31e06610ae088c44b9cfa8d88d8918d13",
-  "f903aa904be05c69debb484493e7a472f48723074b7e9feabd36d41861d77d4a",
-  "ebeb421e6cd43d06f6e76599aeeade23ecea25082895b4929ad998e0608818b4",
-  "3c53acce78ae1e5e44fb6969ae42d452ef82997c3681561fa8315489cbda1c68",
-  "f5d6c9977e875b5033bef15450fc67f2a58f07a308fcb51ed2e4f3533d2c993b",
-  "aafde28d6eba853da9a21c1de9437e5e9e00eabaf1ba664fc2cf480e79c73cfe",
-  "7ef132f692f4b7130677108517ba47af95047d6d1034dd0b922dd703d53876b3",
-  "310a21a604622b0238b3e6da5158694374f597a122fe2f8fd061a0349485a1a4",
-  "8debfb297759a230527c0f43293a23122027034ed4a9ac9b745fecc88259bfd4",
-  "7d452eeeef3d1799a30ab8fc2bcd048be3f61c670e114e7466b1f767d9cec383",
-  "bb1a5991833368ff46e04fc4aca4b2a53cacaecb3b9b2b3162153fb5961f59cb",
-  "1d6ca1469d54ce28850323ee92693b9848f7b756a8eb56e5c272c15721cd4b70",
-  "f072ea80c532404a5f861337f8fff88c6bce21cb3ced38da579f0100d0e43314",
-  "a694fc564cb871dcf572582ae5b1e1b7c4da9683a0e555f16f8b2a2a2c2bc0e6",
-  "765bd70aec11b861c2af256b5277b5885367c2697b413a4566ec9caf7072273e",
-  "8e0cfd91b42edaf1c37f0541671e413d938fec9e5d74793e852388e4b0a523ef",
-  "80bfa4b9caeaf0a7c214fcb6bde4e68ef6a4eae1183d3dabada153c17bd92a92",
-  "52323753c98adb237fd17b9234e1fe5e45d3856ba17b5086af65e6c15ade169f",
-  "ef9d09bf95b3f9bbc6ecbb3bd4a61601b4e85856895baee92b7845d4992314b1",
-  "7952c758acb9e93011694001b5a2116978c26a6e51b1226fa17bdcefa2313661",
-  "bad557a8b68acc94324af965ca33b403912c593bc6162f695fcd4f4c798b61f2",
-  "086a68c18164189f8c150a6898a28bdc98fc1af22a485877708c5515d5d9d838",
-  "d047a5a274b9f3324179b05af566d29633eb10f1aa45d599b659e49137979f95",
-  "abe716e22a6b18d13cac6e0aa14914daab7551ad8e335d0e94a85596ab6ce589",
-  "cd14f3e02109a5f902f5d78fadc44dbbb65af42f55edd163ba96d336b0cb9ecc",
-  "f9c444f718b31d6f72b7beb94d290c6abd94a0b6410aa16542513df36b5ec088",
-  "1d01d7db59b236df833022e36a3f66b1b027382c75fbe98d02f0af5d5b431534",
-  "402d2f8cad809bd604282af49bf73f23ae6ad9c1d6655928e5f997ab5010daaf",
-  "266c1b86e9c6afc739031f08bd0a9c4cabfad356edba002dbd25342877f30d0f",
-  "a76c32e0a294db43f3c8d4e224518019c334fbde1c0bcf5a5e2db5f73a7b6a81",
-  "4410bea42375fa955b4e80605320da6474c38e41e80d55d795441d668eb4d8ba",
-  "8e0541966e9db268c40297727741c119a976f3e8ecf7feafa977aa137ea8ce41",
-  "672fbe1c6f5ec73753527284429680256fdaf595a77560a4e34f770a2c3926f3",
-  "a8cdfe47c4683302ebb625c2b23c21018999c211f4f15e682c6e1d7d17ced632",
-  "5c285e7bc99e3718683c8afaa590bd39f42d791590325918e7de7a51c976f132",
-  "4cdc812c0b576d92619dd4c8c1febfebf4851539581c8c4f1a8263bebf4f2af1",
+  "a2a2566f41c6d3e7a48ba14a0502226c2d85eb2775587ac58c5433116b382d2c",
 ]
-# Stage U0 (full userland prep): authenticated UFS root (OS + SystemOS union) +
-# packed APFS Data ramdisk + 24A446 Static/System TrustCache + AppleKeyStoreState.
+# Unicorn stage U0: the same authenticated root / SystemOS union / trust-cache
+# and AppleKeyStore path as the K60 27 line, without K60 display, GPU, touch,
+# battery, Bluetooth or WiFi boot arguments.  Those come back with the Unicorn
+# hardware ports; the USB console remains for host-side bring-up logs.
 kernel_args = [
   "-v", "debug=0x14e", "kt_fixed_zones=120", "-no_slto_panic",
   "ml-timeout-sched-preemption=0", "sched_preemption_disable_debug_mode=0",
-  "use_contiguous_hint=0", "amfi_get_out_of_my_way=1",
+  "use_contiguous_hint=0", "amfi_get_out_of_my_way=1", "cs_enforcement_disable=1", "cs_library_val_enable=0", "dyld_flags=0x200008", "launchd_unsecure_cache=1", "launchd_log_serial=1",
   "-uketextconsole", "-ukedeferredconsole",
   "native-source-storage=1", "sheng-aks=1", "sheng-no-lc=1", "owner-dataprotect=1",
-  "offline-legacy-gop=1", "offline-legacy-pm=1", "offline-legacy-phase=4",
-  "offline-legacy-register=1", "offline-legacy-validate=1",
-  "offline-legacy-transfer=1", "offline-legacy-retire=1",
-  "sheng-vsync=60", "sheng-fb-half=1",
-  "k60_backlight_stub=1",
-  "k60_fb_wc=1",
-  "pong_adreno_start=1", "pong_abi=2",
-  "k60_touch=1",
   "no-effaceable-storage=1",
-  "k60_usblog=2", "k60_console_export=1",
-  "bluetooth=1", "pong_bt_late=1", "log-bluetooth=2", "k60bt-runtime=1",
-  "k60_bt_persist=1",
-  "k60_battery=1",
-  "pong_wifi=1", "k60_wifi_rsc=2",
+  "k60_usblog=2", "k60_console_export=1", "k60_fontscale=3",
+  "k60_root_partition=userdata",
 ]
 
 [os_overrides."ios-27.0.1-24A446".payload.adt]
-# T8140 = iPhone 16 Pro Max (iPhone17,2, D94AP): the OS profile's identity.
-chip_id = "8140"
+# T8140 = iPhone 16 Pro (iPhone17,1, D93AP): the OS profile's identity.
+chip_id = "33088"
+# Bring-up only: the repository still carries the K60 Data seed.  The real
+# Unicorn seed and UUID replace this before the persistent userdata path is tested.
 packed_data_ramdisk = true
 # /chosen/random-seed decides the physmap slide, and a random one kills about
 # one build in three in pmap_map_bd in a way that reads as memory corruption.
@@ -530,6 +449,6 @@ packed_data_ramdisk = true
 # 64-byte seeds, so the value repeats. Pinning it also makes the image
 # reproducible. Stage 0 only; a shipped system must not carry a published seed.
 random_seed = "11"
-# The OS volume UUID of the 24A446 iPhone17,2 root, from the profile. It is not
+# The OS volume UUID of the 24A446 iPhone17,1 root, from the profile. It is not
 # the 16.6.1 Data UUID above: this is the volume the 27 root mount matches.
-root_match_volume_uuid = "E3F4AED0-4454-4D5B-833C-E27E99C4F67B"
+root_match_volume_uuid = "C3A4D926-411E-4365-9855-1B66A5CE0263"

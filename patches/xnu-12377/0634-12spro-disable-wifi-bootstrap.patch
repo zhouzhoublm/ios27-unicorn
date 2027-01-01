@@ -1,0 +1,12 @@
+--- a/bsd/kern/kern_exec.c
++++ b/bsd/kern/kern_exec.c
+@@ -9286,7 +9286,8 @@
+ 			  "<key>com.apple.passd</key><true/>"
+ 			  "<key>com.apple.PerfPowerServices</key><true/>"
+ 			  "<key>com.apple.PerfPowerServicesExtended</key><true/>"
+-			  "<key>com.apple.duetexpertd</key><true/>", 0, 0, 0644 },
++			  "<key>com.apple.duetexpertd</key><true/>"
++			  "<key>dev.unixnu.pong.wifi-bootstrap</key><true/>", 0, 0, 0644 },
+ 			{ "/private/var/root/Library/Preferences/backboardd.plist",
+ 			  k60_ca_dict, 0, 0, 0644 },
+ 			{ "/private/var/root/Library/Preferences/.GlobalPreferences.plist",

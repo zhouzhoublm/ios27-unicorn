@@ -1,0 +1,25 @@
+--- a/bsd/kern/kern_cs.c
++++ b/bsd/kern/kern_cs.c
+@@ -181,9 +181,19 @@
+ 
+ 	PE_parse_boot_argn("cs_debug", &cs_debug, sizeof(cs_debug));
+ 
+-#if !CONFIG_ENFORCE_LIBRARY_VALIDATION
+-	PE_parse_boot_argn("cs_library_val_enable", &cs_library_val_enable,
+-	    sizeof(cs_library_val_enable));
++#if !CONFIG_ENFORCE_LIBRARY_VALIDATION || (XNU_TARGET_OS_IOS && (DEVELOPMENT || DEBUG))
++#if XNU_TARGET_OS_IOS && (DEVELOPMENT || DEBUG)
++	if (PE_i_can_has_debugger(NULL)) {
++#endif
++		PE_parse_boot_argn("cs_library_val_enable", &cs_library_val_enable,
++		    sizeof(cs_library_val_enable));
++#if XNU_TARGET_OS_IOS && (DEVELOPMENT || DEBUG)
++	}
++#endif
++#endif
++#if XNU_TARGET_OS_IOS && (DEVELOPMENT || DEBUG)
++	printf("12SPRO-CS: system=%d process=%d library=%d\n",
++	    cs_system_enforcement_enable, cs_process_enforcement_enable, cs_library_val_enable);
+ #endif
+ #endif /* !SECURE_KERNEL */
+ }

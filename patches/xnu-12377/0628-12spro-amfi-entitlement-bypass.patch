@@ -1,0 +1,28 @@
+diff --git a/bsd/kern/ubc_subr.c b/bsd/kern/ubc_subr.c
+index 8ae337d..e3e8a2d 100644
+--- a/bsd/kern/ubc_subr.c
++++ b/bsd/kern/ubc_subr.c
+@@ -4446,6 +4446,23 @@ accelerate_entitlement_queries(
+ 	struct cs_blob *cs_blob)
+ {
+ 	kern_return_t ret = KERN_NOT_SUPPORTED;
++	code_signing_config_t cs_config = 0;
++
++	/*
++	 * 12S Pro bring-up: with amfi_get_out_of_my_way=1 the real AMFI interface
++	 * is active before amfid exists. Its OSEntitlements.adjustContextWithoutMonitor
++	 * fails with 56 for every signed image, which makes ubc_cs_blob_add() fail.
++	 * In particular dyld's fcntl(F_ADDFILESIGS_RETURN) for the shared cache then
++	 * fails before PID 1 can map it. When code signing is already in the
++	 * get-out-of-my-way/enforcement-disabled configuration, skip only the
++	 * entitlement acceleration; the structural and MACF checks above have
++	 * already run, and the normal monitor path is unchanged when these bypass
++	 * flags are absent. Remove once early-boot AMFI/amfid ordering is solved.
++	 */
++	code_signing_configuration(NULL, &cs_config);
++	if (cs_config & (CS_CONFIG_ENFORCEMENT_DISABLED | CS_CONFIG_GET_OUT_OF_MY_WAY)) {
++		return 0;
++	}
+ 
+ #if CODE_SIGNING_MONITOR
+ 	const CEContext_t *ce_ctx = NULL;

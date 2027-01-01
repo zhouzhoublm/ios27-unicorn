@@ -4,7 +4,7 @@
 "darwin" = "25.5.0"
 # Same build as ipados-27.0.1-24A446: every iOS 27.0.1 iPhone and iPad ships 24A446, so the kernel source, the Darwin 26
 # system-call patches and the OS patch series are shared. Only the IPSW, the original kexts and the identity differ.
-# The iPhone17,2 kernelcache reports xnu-13432.2.10~2/RELEASE_ARM64_T8140 (Darwin 27.0.0); 12377.121.6 is the newest
+# The iPhone17,1 kernelcache reports xnu-13432.2.10~2/RELEASE_ARM64_T8140 (Darwin 27.0.0); 12377.121.6 is the newest
 # public source, as for the iPad profile.
 "xnu_version" = "12377.121.6"
 "xnu_revision" = "ac9718fb1af618d5ce8678d0dc6e8a58f252216f"
@@ -15,14 +15,14 @@
 
 
 ["ipsw"]
-# iPhone 16 Pro Max. 12314041166 bytes, IPSW sha256 2b846dfd495f17eb074dacc6d892529df7f18587afdf930645747cd42286f538 (ipsw.me).
-"url" = "https://updates.cdn-apple.com/2026FallFCS/3741bcd4-e0a6-43a7-bac1-74f363efb9ab/iPhone17,2_27.0.1_24A446_Restore.ipsw"
-"product" = "iPhone17,2"
+# iPhone 16 Pro. 12314041166 bytes, IPSW sha256 2b846dfd495f17eb074dacc6d892529df7f18587afdf930645747cd42286f538 (ipsw.me).
+"url" = "https://updates.cdn-apple.com/2026FallFCS/59ffd938-75b6-41e5-af04-f4295ee8aeb3/iPhone17,1_27.0.1_24A446_Restore.ipsw"
+"product" = "iPhone17,1"
 "version" = "27.0.1"
 "build" = "24A446"
-"device_class" = "d94ap"
+"device_class" = "d93ap"
 "chip_id" = 33088
-"board_id" = 14
+"board_id" = 12
 "fetch" = ["KernelCache", "DeviceTree", "StaticTrustCache", "Cryptex1,SystemTrustCache"]
 
 
@@ -37,8 +37,8 @@
 # The AMFI wrapper that calls _initializeAppleMobileFileIntegrity and returns 0: iPad17,3 0xfffffe00092551ac ported to
 # this kernelcache (AppleMobileFileIntegrity __TEXT_EXEC+0xe7ec, masked code verified; UniXNU-ishtar scripts/kc-port.py).
 "early_security_init" = "com.apple.driver.AppleMobileFileIntegrity=0xfffffff00921000c"
-"extra_args" = ["--fileset-reference", "build/xnu/fileset-reference/mach.release.bcm2837.unstripped.noctf", "--allow-missing"]
-# The iPad roots minus com.apple.iokit.IOHIDEventDriver, which the iPhone17,2 fileset does not have (the class itself
+"extra_args" = ["--fileset-reference", "build/xnu/fileset-reference/mach.release.bcm2837.unstripped.noctf", "--fileset-map", "/root/ios27-k60/kernel-maps/kernel.map.merged-test40.json", "--allow-missing"]
+# The iPad roots minus com.apple.iokit.IOHIDEventDriver, which the iPhone17,1 fileset does not have (the class itself
 # ships in IOHIDFamily). Every other root is present.
 "roots" = ["com.apple.AppleFSCompression.AppleFSCompressionTypeZlib", "com.apple.driver.AppleARMPlatform", "com.apple.driver.AppleARMWatchdogTimer", "com.apple.driver.AppleAudioClockLibs", "com.apple.driver.AppleEffaceableStorage", "com.apple.driver.AppleIISController", "com.apple.driver.AppleM2ScalerCSCDriver", "com.apple.driver.AppleMobileFileIntegrity", "com.apple.driver.ApplePMGR", "com.apple.driver.IODARTFamily", "com.apple.filesystems.apfs", "com.apple.iokit.CoreAnalyticsFamily", "com.apple.iokit.IOAVFamily", "com.apple.iokit.IOAudio2Family", "com.apple.iokit.IOCECFamily", "com.apple.iokit.IOCryptoAcceleratorFamily", "com.apple.iokit.IOGPUFamily", "com.apple.iokit.IOHDCPFamily", "com.apple.iokit.IOMobileGraphicsFamily", "com.apple.iokit.IOReportFamily", "com.apple.iokit.IOSlowAdaptiveClockingFamily", "com.apple.iokit.IOStorageFamily", "com.apple.iokit.IOSurface", "com.apple.kec.Libm", "com.apple.kec.corecrypto", "com.apple.kext.AppleMatch", "com.apple.kext.CoreTrust", "com.apple.security.AppleImage4", "com.apple.security.sandbox", "com.apple.iokit.IOHIDFamily"]
 
@@ -48,10 +48,10 @@
 ["adt"."root"]
 
 ["adt"."root"."string"]
-"model" = "iPhone17,2"
-"target-type" = "D94"
-"target-sub-type" = "D94AP"
-"compatible" = "D94AP"
+"model" = "iPhone17,1"
+"target-type" = "D93"
+"target-sub-type" = "D93AP"
+"compatible" = "D93AP"
 
 
 ["adt"."chosen"]
@@ -59,6 +59,7 @@
 ["adt"."chosen"."string"]
 "osenvironment" = "main"
 "crypto-hash-method" = "sha2-384"
+"psci-method" = "smc"
 
 
 ["adt"."chosen"."u32"]
@@ -73,33 +74,37 @@
 # Missing it produces scale=0 and SpringBoard traps in FBSDisplayMonitor ([displays count] > 0).
 "display-scale" = 3
 "display-rotation" = 0
+"debug-enabled" = 1
+"mix-n-match-prevention-status" = 0
 
 
-# Identity values of the D94AP device tree (Firmware/all_flash/DeviceTree.d94ap.im4p) that SpringBoard and UIKit read.
+# Identity values of the D93AP device tree (Firmware/all_flash/DeviceTree.d93ap.im4p) that SpringBoard and UIKit read.
 # Hardware claims of the real phone (baseband, exclaves, cameras, NFC, Wi-Fi chipset, Apple LPM) are left out on purpose;
 # boards add their own (artwork-display-gamut, buttons, defaults).
 ["adt"."product"]
 
 ["adt"."product"."string"]
-"product-name" = "iPhone 16 Pro Max"
-"product-description" = "iPhone 16 Pro Max"
-"unique-model" = "D94AP"
-"sub-product-type" = "iPhone17,2"
-"fdr-product-type" = "iPhone17,2"
-"compatible-device-fallback" = "iPhone16,2"
+"product-name" = "iPhone 16 Pro"
+"product-description" = "iPhone 16 Pro"
+"unique-model" = "D93AP"
+"sub-product-type" = "iPhone17,1"
+"fdr-product-type" = "iPhone17,1"
+"compatible-device-fallback" = "iPhone17,1"
 "partition-style" = "iOS"
 "app-macho-architecture" = "arm64e"
 "artwork-device-idiom" = "phone"
 "artwork-dynamic-displaymode" = "0"
+"artwork-display-gamut" = "sRGB"
 "chrome-identifier" = "com.apple.dt.devicekit.chrome.phone12"
 "graphics-featureset-class" = "APPLE9"
 "graphics-featureset-fallbacks" = "APPLE8:APPLE7:APPLE6:APPLE5:APPLE4:APPLE3:APPLE3v1:APPLE2:APPLE1:GLES2,0"
 
 
 ["adt"."product"."u32"]
-# 1320x2868 pixels, 440x956 points at @3x.
-"artwork-device-subtype" = 2868
+# 1206x2622 pixels, 402x874 points at @3x.
+"artwork-device-subtype" = 2622
 "artwork-scale-factor" = 3
+"device-perf-memory-class" = 3
 "island-notch-location" = 144
 "oled-display" = 1
 "thin-bezel" = 1
@@ -107,8 +112,6 @@
 "ui-reachability" = 1
 
 
-["adt"."product"."bytes"]
-"display-corner-radius" = "3e00000001000000"
 
 
 # Apple sources of the macOS 26.5 release that pairs with xnu-12377.121.6 (same pins as ipados-27.0.1-24A446).
@@ -158,12 +161,12 @@ commit = "1f4f5265b319111142f1bf3a27d4484ef5a98314"
 windows = [{ name = "OS", component = "OS" }, { name = "SystemOS", component = "Cryptex1,SystemOS", optional = true }]
 
 [root]
-# The decrypted iPhone17,2 images (OS = 043-69909-664.dmg.aea, Cryptex1,SystemOS = 043-68526-711.dmg.aea): raw APFS
+# The decrypted iPhone17,1 images (OS = 043-69909-664.dmg.aea, Cryptex1,SystemOS = 043-68526-711.dmg.aea): raw APFS
 # containers without a partition map, so the .dmg sha256 is the raw disk digest the root policies sign.
-os_volume_uuid = "E3F4AED0-4454-4D5B-833C-E27E99C4F67B"
-os_image_sha256 = "4b8719fe44a2b80cba9e108ebcec91b6b8a03a3c3ffe353befce3b100f2e6f25"
-systemos_volume_uuid = "8B599D21-9ABD-4050-8BA2-C61349890BED"
-systemos_image_sha256 = "f6d10101770604271c332d27290a48558ceb34f041c4020aae07ee6ca80dbb1b"
+os_volume_uuid = "C3A4D926-411E-4365-9855-1B66A5CE0263"
+os_image_sha256 = "8b09c57deeaec46cf70fce072478c6efd0169ea486d9ac64faa756f1f6e90d25"
+systemos_volume_uuid = "4CA34CCF-E9EF-470A-B7C5-BC4BC1B0B7AB"
+systemos_image_sha256 = "530885c0048df89c35988c18db8a3cc334ee3fa488c2ec52dbf093d039ff2dce"
 
 [payload.adt]
-root_match_volume_uuid = "E3F4AED0-4454-4D5B-833C-E27E99C4F67B"
+root_match_volume_uuid = "C3A4D926-411E-4365-9855-1B66A5CE0263"

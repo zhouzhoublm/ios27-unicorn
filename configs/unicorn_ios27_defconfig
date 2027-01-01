@@ -1,0 +1,41 @@
+# Unicorn iOS 27, migration stage 0: the K60 27 SourceStorage stack on the
+# Xiaomi 12S Pro.  The arch profile brings the 4 KiB tables and PAC; the OS
+# profile brings the Darwin 26 calls and the iPhone17,1 prelink.
+#
+# Stage 0 has no Unicorn display/input/battery/WiFi drivers yet.  The K60 27
+# hardware blocks below are deliberately left off so this kernel does not
+# probe K60 panel or keypad hardware on a 12S Pro.  USB CDC logging and the
+# framebuffer console from UEFI remain the bring-up diagnostics.
+CONFIG_XNU_BUILD_ARCHIVES=y
+CONFIG_XNU_CRYPTO_BOOTSTRAP="source"
+CONFIG_XNU_DT_PANIC_REGION=y
+CONFIG_XNU_ARMVIRT_PLATFORM=n
+CONFIG_XNU_KERNEL_CHAINED_FIXUPS=y
+
+# Stage 0 stops at bsd_init/root: NativeUfs stays off until the Unicorn
+# PongUfs/NativeUfs ABI is ported.  SourceStorage reads the SHNGROOT windows
+# from userdata through the tables below.
+CONFIG_XNU_NATIVE_UFS=n
+CONFIG_XNU_SOURCE_STORAGE=y
+CONFIG_XNU_SOURCE_STORAGE_TABLES="userdata"
+CONFIG_XNU_TRUST_CACHE_RUNTIME=y
+CONFIG_XNU_NATIVE_RAM_BLOCK=y
+CONFIG_XNU_OWNER_ROOT_AUDIT=y
+CONFIG_XNU_OWNER_ROOT_TRUST=y
+CONFIG_XNU_OWNER_CACHE_MOUNT=y
+CONFIG_XNU_OWNER_CACHE_STARTUP=y
+CONFIG_XNU_OWNER_UNION_SYSTEMOS=y
+CONFIG_XNU_OWNER_BOOT_MANIFEST=y
+CONFIG_XNU_OWNER_DATA_MOUNT=y
+# Temporary bring-up seed: UniXNU-unicorn still ships seed/k60-data-seed.dbr
+# (OwnerData UUID 6DCCF70A-6FD6-403E-ACED-95313CD7CBB8).  Replace this with a
+# Unicorn iPhone17,1 Data seed UUID before moving past the first launchd boot.
+CONFIG_XNU_OWNER_DATA_VOLUME_UUID="6DCCF70A-6FD6-403E-ACED-95313CD7CBB8"
+CONFIG_XNU_NATIVE_ADRENO=n
+CONFIG_XNU_NATIVE_LEGACY_DISPLAY=n
+CONFIG_XNU_NATIVE_K60_INPUT=n
+CONFIG_XNU_K60_BATTERY=n
+CONFIG_XNU_K60_WIFI27=n
+
+# The SM8475 fragment already sets ARMCPU, ARM_DT_PLATFORM, NATIVE_ARCH_TIMER
+# and NATIVE_PAN.  Leave them there: one switch has one home.

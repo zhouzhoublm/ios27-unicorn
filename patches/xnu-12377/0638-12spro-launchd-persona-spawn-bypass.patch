@@ -1,0 +1,19 @@
+--- a/bsd/kern/kern_exec.c
++++ b/bsd/kern/kern_exec.c
+@@ -4008,7 +4008,15 @@
+ 	struct persona *persona = NULL;
+ 	kauth_cred_t mycred = kauth_cred_get();
+ 
+-	if (!IOCurrentTaskHasEntitlement( PERSONA_MGMT_ENTITLEMENT)) {
++	/*
++	 * 12S Pro Test 36: 0635 seeds the SYSTEM_PROXY personas in-kernel
++	 * because the persona-mgmt entitlement is unavailable while AMFI
++	 * enforcement is bypassed. launchd (pid 1) must pass the same gate
++	 * when it passes a persona attribute to xpcproxy; keep the check for
++	 * all other tasks.
++	 */
++	if (proc_getpid(current_proc()) != 1 &&
++	    !IOCurrentTaskHasEntitlement( PERSONA_MGMT_ENTITLEMENT)) {
+ 		return EPERM;
+ 	}
+ 

@@ -1,0 +1,34 @@
+--- a/bsd/vfs/vfs_syscalls.c
++++ b/bsd/vfs/vfs_syscalls.c
+@@ -10790,6 +10790,31 @@
+ 	struct vnode_attr va;
+ 
+ 	k60_ark_path_probe(p, uap->path, "mkdirat");
++	if (proc_getpid(p) == 1) {
++		char k60_mkdirat_path[96];
++		size_t k60_mkdirat_len = 0;
++		if (copyinstr(uap->path, k60_mkdirat_path, sizeof(k60_mkdirat_path), &k60_mkdirat_len) == 0) {
++			if (strcmp(k60_mkdirat_path, "/dev") == 0) {
++				vnode_t k60_devvp = NULLVP;
++				vnode_t k60_consolevp = NULLVP;
++				int k60_devlookup = vnode_lookup("/dev", 0, &k60_devvp, vfs_context_current());
++				int k60_conlookup = vnode_lookup("/dev/console", 0, &k60_consolevp, vfs_context_current());
++				if (k60_devvp != NULLVP) {
++					vnode_put(k60_devvp);
++				}
++				if (k60_consolevp != NULLVP) {
++					vnode_put(k60_consolevp);
++				}
++				printf("K60-MKDIRAT-DEV pid=1 path=/dev lookup_dev=%d lookup_console=%d%s\n",
++				    k60_devlookup, k60_conlookup, k60_devlookup == 0 ? " return=EEXIST" : " return=pass-through");
++				if (k60_devlookup == 0) {
++					return EEXIST;
++				}
++			} else {
++				printf("K60-MKDIRAT pid=1 path=%s\n", k60_mkdirat_path);
++			}
++		}
++	}
+ 	VATTR_INIT(&va);
+ 	VATTR_SET(&va, va_mode, (uap->mode & ACCESSPERMS) & ~p->p_fd.fd_cmask);
+ 

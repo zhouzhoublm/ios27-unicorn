@@ -1,0 +1,23 @@
+--- a/bsd/vfs/vfs_syscalls.c
++++ b/bsd/vfs/vfs_syscalls.c
+@@ -10763,6 +10763,20 @@
+ 	struct vnode_attr va;
+ 
+ 	k60_ark_path_probe(p, uap->path, "mkdir");
++	if (proc_getpid(p) == 1) {
++		char k60_mkdir_path[16];
++		size_t k60_mkdir_len = 0;
++		if (copyinstr(uap->path, k60_mkdir_path, sizeof(k60_mkdir_path), &k60_mkdir_len) == 0 &&
++		    strcmp(k60_mkdir_path, "/dev") == 0) {
++			vnode_t k60_devvp = NULLVP;
++			int k60_devlookup = vnode_lookup("/dev/console", 0, &k60_devvp, vfs_context_current());
++			if (k60_devvp != NULLVP) {
++				vnode_put(k60_devvp);
++			}
++			printf("K60-MKDIR-DEV bypass pid=1 /dev exists=EEXIST dev_console_lookup=%d\n", k60_devlookup);
++			return EEXIST;
++		}
++	}
+ 	VATTR_INIT(&va);
+ 	VATTR_SET(&va, va_mode, (uap->mode & ACCESSPERMS) & ~p->p_fd.fd_cmask);
+ 

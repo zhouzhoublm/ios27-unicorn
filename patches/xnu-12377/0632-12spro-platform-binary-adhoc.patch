@@ -1,0 +1,24 @@
+--- a/bsd/kern/ubc_subr.c
++++ b/bsd/kern/ubc_subr.c
+@@ -4906,6 +4906,21 @@
+ 		goto out;
+ 	}
+ 
++#if XNU_TARGET_OS_IOS && (DEVELOPMENT || DEBUG)
++	/*
++	 * 12S Pro bring-up: the AMFI exec/signature hook installs are NOPed out
++	 * by patch_k60_amfi_exec.py, so no MAC policy adds CS_SIGNED or
++	 * CS_PLATFORM_BINARY.  The OS image binaries carry ad-hoc signatures.
++	 * Restore the old-line miniamfi policy flags here so platform-binary
++	 * checks (for example the kern.hostname write in sysctl_hostname)
++	 * behave like the stock boot.  Remove once real AMFI validation works.
++	 */
++	cs_flags |= CS_SIGNED;
++	if (cs_flags & CS_ADHOC) {
++		cs_flags |= CS_PLATFORM_BINARY;
++	}
++#endif
++
+ #if HAS_APPLE_PAC
+ 	signed_entitlements = ptrauth_sign_unauthenticated(
+ 		tmp_blob.csb_entitlements,

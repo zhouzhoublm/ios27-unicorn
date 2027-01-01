@@ -1,0 +1,54 @@
+diff --git a/bsd/kern/kern_exec.c b/bsd/kern/kern_exec.c
+index e5109ea..aa0cae2 100644
+--- a/bsd/kern/kern_exec.c
++++ b/bsd/kern/kern_exec.c
+@@ -8514,9 +8514,11 @@ native_gpu_addon_install(proc_t p, user_addr_t scratch)
+  * /System and /usr are bound read-only over /private/preboot/Cryptexes/OS/{System,usr}, not as unions, so a lookup there stays on the
+  * SystemOS volume and never meets the root's links again. The two mount points are owner Data directories under
+  * /private/var/ngpu/preboot, shown over the root's empty /private/preboot as a read-only union. Never fatal; stage and status go to the
+- * boot log: 1 mount points made, 2 preboot shown, 3 System bound, 4 usr bound, 5 an extension of WebKit visible through the path. */
++ * boot log: 1 mount points made, 2 preboot shown, 3 System bound, 4 usr bound, 5 an extension of WebKit visible through the path,
++ * 6 the 12S Pro legacy cache aliases (/private/preboot/System and /private/preboot/usr) bound. */
+ volatile int native_cryptex_os_stage = 0;
+ volatile int native_cryptex_os_status = -1;
++volatile int native_12spro_preboot_compat_status = -1;
+ static int
+ native_cryptex_os_bind(proc_t p, user_addr_t scratch, const char *source, const char *point, int flags)
+ {
+@@ -8536,7 +8538,12 @@ native_cryptex_os_bind(proc_t p, user_addr_t scratch, const char *source, const
+ static void
+ native_cryptex_os_view(proc_t p, user_addr_t scratch)
+ {
+-	static const char *const points[] = {"/private/var/ngpu/preboot/Cryptexes/OS/System/", "/private/var/ngpu/preboot/Cryptexes/OS/usr/"};
++	static const char *const points[] = {
++		"/private/var/ngpu/preboot/Cryptexes/OS/System/",
++		"/private/var/ngpu/preboot/Cryptexes/OS/usr/",
++		"/private/var/ngpu/preboot/System/",
++		"/private/var/ngpu/preboot/usr/",
++	};
+ 	vnode_t probe = NULLVP;
+ 	int error = 0;
+ 	for (size_t i = 0; i < sizeof(points) / sizeof(points[0]) && !error; ++i) {
+@@ -8568,6 +8575,22 @@ native_cryptex_os_view(proc_t p, user_addr_t scratch)
+ 		vnode_put(probe);
+ 		native_cryptex_os_stage = 5;
+ 	}
++	/* 12S Pro: the 24A446 helper in the current userdata image still derives its dyld cache and fallback
++	 * library paths from /private/preboot/System and /private/preboot/usr. Bind the union root under those
++	 * legacy names as well so the existing image can load dyld without rewriting userdata. New helpers use
++	 * /System/Library/Caches/com.apple.dyld and /usr/lib directly and do not need these aliases. Never fatal. */
++	int compat_error = native_cryptex_os_bind(p, scratch, "/System", "/private/preboot/System", 0);
++	if (!compat_error) {
++		compat_error = native_cryptex_os_bind(p, scratch, "/usr", "/private/preboot/usr", 0);
++	}
++	native_12spro_preboot_compat_status = compat_error;
++	if (!error && !compat_error) {
++		native_cryptex_os_stage = 6;
++	}
++	if (!error) {
++		error = compat_error;
++	}
++	printf("12SPRO-PREBOOT: legacy /private/preboot/{System,usr} cache aliases status=%d\n", compat_error);
+ 	native_cryptex_os_status = error;
+ }
+ /* The device answers MobileGestalt cached while the display gamut was P3: removed so they are worked out again from the device tree

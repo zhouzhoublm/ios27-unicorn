@@ -1,0 +1,86 @@
+--- a/bsd/kern/kern_exec.c
++++ b/bsd/kern/kern_exec.c
+@@ -4403,6 +4403,8 @@
+ 	return 0;
+ }
+ 
++int xpcproxy_diag_seen = 0;
++
+ int
+ posix_spawn(proc_t ap, struct posix_spawn_args *uap, int32_t *retval)
+ {
+@@ -4410,6 +4412,7 @@
+ 	user_addr_t pid = uap->pid;
+ 	int ival[2];            /* dummy retval for setpgid() */
+ 	char *subsystem_root_path = NULL;
++	char k60_diag_path[160] = {0};
+ 	struct image_params *imgp = NULL;
+ 	struct vnode_attr *vap = NULL;
+ 	struct vnode_attr *origvap = NULL;
+@@ -4419,11 +4422,28 @@
+ 	struct vfs_context context;
+ 	struct user__posix_spawn_args_desc px_args = {};
+ 	{
+-		char k60_spawn_path[160];
+ 		size_t k60_spawn_len = 0;
+-		if (copyinstr(uap->path, k60_spawn_path, sizeof(k60_spawn_path), &k60_spawn_len) == 0) {
+-			printf("K60-SPAWN pid=%d %s\n", proc_getpid(p), k60_spawn_path);
+-			if (strcmp(k60_spawn_path, "/usr/libexec/mobileactivationd") == 0) {
++		if (copyinstr(uap->path, k60_diag_path, sizeof(k60_diag_path), &k60_spawn_len) == 0) {
++			if (strcmp(k60_diag_path, "/usr/libexec/xpcproxy") == 0) {
++				char k60_arg[3][96] = {{0}};
++				int k60_i;
++				xpcproxy_diag_seen = 1;
++				for (k60_i = 0; k60_i < 3; k60_i++) {
++					user_addr_t k60_argp = 0;
++					size_t k60_arglen = 0;
++					if (copyin(uap->argv + k60_i * sizeof(user_addr_t), &k60_argp, sizeof(k60_argp)) != 0 || k60_argp == 0) {
++						break;
++					}
++					if (copyinstr(k60_argp, k60_arg[k60_i], sizeof(k60_arg[k60_i]), &k60_arglen) != 0) {
++						strlcpy(k60_arg[k60_i], "<err>", sizeof(k60_arg[k60_i]));
++						break;
++					}
++				}
++				printf("K60-SPAWN pid=%d %s argv=[%s] [%s] [%s]\n", proc_getpid(p), k60_diag_path, k60_arg[0], k60_arg[1], k60_arg[2]);
++			} else {
++				printf("K60-SPAWN pid=%d %s\n", proc_getpid(p), k60_diag_path);
++			}
++			if (strcmp(k60_diag_path, "/usr/libexec/mobileactivationd") == 0) {
+ 				k60_seed_data_ark();
+ 			}
+ 		}
+@@ -5854,6 +5874,9 @@
+ #endif
+ 
+ 	assert(spawn_no_exec || exec_failure_reason == NULL);
++	if (proc_getpid(ap) == 1 && error != 0 && k60_diag_path[0] != '\0') {
++		printf("12SPRO-SPAWNRET pid=1 path=%s err=%d\n", k60_diag_path, error);
++	}
+ 	return error;
+ }
+ 
+--- a/bsd/kern/kern_exit.c
++++ b/bsd/kern/kern_exit.c
+@@ -1658,6 +1658,21 @@
+ 		    __FUNCTION__, p->p_comm, proc_getpid(p), rv);
+ 	}
+ #endif
++#if XNU_TARGET_OS_IOS && (DEVELOPMENT || DEBUG)
++	{
++		extern int xpcproxy_diag_seen;
++		static unsigned k60_xpc_exit_prints = 0;
++
++		if (xpcproxy_diag_seen && p->p_ppid == 1 && k60_xpc_exit_prints < 200) {
++			k60_xpc_exit_prints++;
++			printf("12SPRO-XPCEXIT pid=%d ppid=%d name=%s rv=0x%x ns=%u code=0x%llx\n",
++			    proc_getpid(p), p->p_ppid, proc_best_name(p), rv,
++			    exit_reason ? exit_reason->osr_namespace : 0,
++			    (unsigned long long)(exit_reason ? exit_reason->osr_code : 0));
++		}
++	}
++#endif
++
+ 	if (rv != 0) {
+ 		extern void k60_track_exit(int pid, const char *name, int rv, uint32_t ns, uint64_t code);
+ 		k60_track_exit(proc_getpid(p), proc_best_name(p), rv,

@@ -160,13 +160,19 @@ armcpu-sleep-hook.patch
 # one paints at the END of initialize_screen(), after that clear, so it survives:
 # magenta with no text means the kernel reached this point with the console still
 # off, text means the console works, black means the kernel never got here.
-0554-k60-fb-witness-tail.patch
+# 2027-01-01: disabled for shipping Unicorn builds. This witness repaints the
+# entire framebuffer magenta after the 0582 clear and after vc_initialize(), so
+# the console is unreadable (purple background) on the panel. Keep the patch
+# file for diagnostics; it is not part of the active series.
+#0554-k60-fb-witness-tail.patch
 # 0556: fill the whole framebuffer with the kernel's own v_rowbytes/v_height.
 # The 0554 eight-row band showed magenta across the panel instead of at the
 # top, so either initialize_screen() runs with several v_offset values or the
 # stride disagrees.  A uniform fill means the geometry is right; remaining
 # bands mean the stride is wrong and their pitch measures the ratio.
-0556-k60-fb-full-witness.patch
+# 2027-01-01: disabled with 0554. It is the diagnostic quadrant/origin cartography
+# fill and has no place in a normal console boot.
+#0556-k60-fb-full-witness.patch
 # 0555 keeps the text console on the framebuffer.  PE_create_console() selects
 # kPEGraphicsMode, so gc_pause() sets disableConsoleOutput and every later kprintf
 # and IOLog is discarded for the rest of a graphics boot -- that is why the screen
@@ -389,3 +395,79 @@ armcpu-sleep-hook.patch
 0623-k60-bt-linkkey-persist.patch
 0624-k60-wifi-start-hook.patch
 0625-k60-wifi-assoc-event-cluster.patch
+
+# 2027-01-01 diagnostic: the K60 usblog has no panic-flush hook. Print the
+# fileset-unmapped return address and x17 (kext auth-stub GOT slot) to the
+# console and wait 500 ms before panic. Remove after identifying the import.
+0626-k60-fileset-unmapped-trace.patch
+
+# 12S Pro compatibility for the old 24A446 helper: its dyld cache and fallback library paths
+# still use /private/preboot/System and /private/preboot/usr. Expose the union root under those
+# legacy names as read-only bind mounts. Remove when userdata carries a helper with the fixed
+# /System/Library/Caches/com.apple.dyld and /usr/lib paths (K60 PITFALLS P-22 / init-v13+).
+0627-12spro-preboot-legacy-cache-alias.patch
+
+# 12S Pro bring-up: the real AMFI interface is active before amfid and rejects the
+# OSEntitlements context adjustment for every signed image. Under amfi_get_out_of_my_way /
+# cs_enforcement_disable, skip entitlement acceleration so ubc_cs_blob_add() and dyld's
+# F_ADDFILESIGS_RETURN on the shared cache can succeed. Remove after early-boot AMFI ordering.
+0628-12spro-amfi-entitlement-bypass.patch
+
+# 12S Pro bring-up: authorize the K60 root-union shared cache in the shared-region
+# setup. The SystemOS shared cache is behind /System on an authenticated read-only
+# APFS mount; accept that exact directory using the owner-cache verification state.
+0629-12spro-shared-region-root-union.patch
+
+# 12S Pro bring-up diagnostic: log PID 1 first-page dyld cache mmap attempts
+# (vnode/mount/prot, MACF, VNOP_MMAP_CHECK and final errno) in kern_mman.c.
+0630-12spro-mmap-diagnostic.patch
+
+# 12S Pro bring-up: CONFIG_ENFORCE_LIBRARY_VALIDATION compiles out the
+# cs_library_val_enable boot-arg parse; allow it in DEBUG/DEVELOPMENT with
+# debugger enabled so library validation can be turned off for dyld mapping.
+0631-12spro-library-validation-bootarg.patch
+
+# 12S Pro bring-up: AMFI hook installs are NOPed, so accepted ad-hoc
+# signatures never get CS_SIGNED/CS_PLATFORM_BINARY.  Restore them in
+# ubc_subr.c (same flags as the old-line miniamfi signature hook).
+0632-12spro-platform-binary-adhoc.patch
+
+# 12S Pro bring-up diagnostic: print xpcproxy argv in the existing K60-SPAWN log,
+# PID 1 posix_spawn errors, and ppid=1 exits after the first xpcproxy spawn.
+0633-12spro-xpcproxy-diagnostic.patch
+
+# 12S Pro bring-up test: disable the Pong LaunchOnlyOnce wifi bootstrap job
+# in the kernel-written launchd disabled.plist to test the +150368 state assert.
+0634-12spro-disable-wifi-bootstrap.patch
+
+# 12S Pro bring-up test: create SYSTEM_PROXY personas in-kernel before load_init_program
+# (port of K60 0327; the user-domain persona lookup failed with ESRCH in Tests 26-28).
+0635-12spro-persona-proxy-bootstrap.patch
+
+# 12S Pro bring-up test: disable com.apple.routined in the launchd disabled.plist
+# to test the duplicate WILL_SPAWN fatal (Test 32, kernel-only).
+0636-12spro-disable-routined.patch
+
+# 12S Pro bring-up test: disable com.apple.fairplayd.H2 in the launchd disabled.plist
+# to test the duplicate WILL_SPAWN fatal (Test 33, kernel-only).
+0637-12spro-disable-fairplayd-h2.patch
+
+# 12S Pro bring-up test: allow pid 1 to bypass the persona-mgmt entitlement gate
+# in spawn_validate_persona so xpcproxy spawns with our bootstrapped personas (Test 36, kernel-only).
+0638-12spro-launchd-persona-spawn-bypass.patch
+
+# 12S Pro bring-up test: bypass launchd pid 1 mkdir("/dev") EROFS for proxyless stdout (K60 pitfall #94).
+# Test 37, kernel-only; returns EEXIST and logs /dev/console lookup.
+0639-12spro-launchd-mkdir-dev-bypass.patch
+
+# 12S Pro bring-up test: launchd mkpath_np uses mkdirat, not mkdir. Probe pid 1 mkdirat paths
+# and return EEXIST for /dev only when it really exists (Test 38, kernel-only).
+0640-12spro-launchd-mkdirat-dev-probe.patch
+
+# 12S Pro bring-up test: disable nonessential com.apple.NFCUISceneService via kernel disabled list.
+# Test 39, kernel-only; bypass launchd activation-count underflow on its deactivate.
+0641-12spro-disable-nfcuisceneservice.patch
+
+# 12S Pro bring-up test: xpcproxy also calls mkpath_np -> mkdirat("/dev"); return EEXIST for non-pid-1
+# when /dev resolves, so xpcproxy stdout setup stops failing EROFS. Test 40, kernel-only.
+0642-12spro-xpcproxy-mkdirat-dev-bypass.patch

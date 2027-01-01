@@ -77,7 +77,7 @@
 +k60_step2_stage(proc_t p, user_addr_t scratch)
 +{
 +	if (!&k60_m27_plist_bin || !&k60_m27_plugin_bin ||
-+	    !&k60_m27_plist_len || !&k60_m27_plugin_len) {
++	    !&k60_m27_plist_len || !&k60_m27_plugin_len || k60_m27_plist_len == 0 || k60_m27_plugin_len == 0) {
 +		printf("K60-METAL27: bundle blobs missing\n");
 +		return;
 +	}

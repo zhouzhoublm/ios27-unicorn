@@ -1,0 +1,26 @@
+--- a/bsd/vfs/vfs_syscalls.c
++++ b/bsd/vfs/vfs_syscalls.c
+@@ -10789,6 +10789,23 @@
+ {
+ 	struct vnode_attr va;
+ 
++	if (proc_getpid(p) != 1) {
++		char k60_xpc_devpath[16];
++		size_t k60_xpc_devlen = 0;
++		if (copyinstr(uap->path, k60_xpc_devpath, sizeof(k60_xpc_devpath), &k60_xpc_devlen) == 0 &&
++		    (strcmp(k60_xpc_devpath, "/dev") == 0 || strcmp(k60_xpc_devpath, "/dev/") == 0)) {
++			vnode_t k60_xpc_devvp = NULLVP;
++			int k60_xpc_devlookup = vnode_lookup("/dev", 0, &k60_xpc_devvp, vfs_context_current());
++			if (k60_xpc_devvp != NULLVP) {
++				vnode_put(k60_xpc_devvp);
++			}
++			if (k60_xpc_devlookup == 0) {
++				printf("K60-MKDIRAT-DEV pid=%d path=%s lookup_dev=0 return=EEXIST xpcproxy=1\n",
++				    proc_getpid(p), k60_xpc_devpath);
++				return EEXIST;
++			}
++		}
++	}
+ 	k60_ark_path_probe(p, uap->path, "mkdirat");
+ 	if (proc_getpid(p) == 1) {
+ 		char k60_mkdirat_path[96];

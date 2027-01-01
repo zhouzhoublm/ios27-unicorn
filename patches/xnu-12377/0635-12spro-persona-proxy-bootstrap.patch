@@ -1,0 +1,73 @@
+--- a/bsd/kern/kern_persona.c
++++ b/bsd/kern/kern_persona.c
+@@ -503,6 +503,55 @@
+ 	return 0;
+ }
+ 
++/*
++ * 12S Pro: seed the SYSTEM_PROXY personas that launchd looks up by
++ * persona_uid - the system domain asks for (uid_t)-1, user/501 asks for 501.
++ * kpersona_alloc_syscall() gates on the persona-mgmt entitlement, which is
++ * unavailable while AMFI enforcement is bypassed, so create them in-kernel
++ * before init runs.
++ */
++void
++unicorn_persona_proxy_bootstrap(void)
++{
++	static const struct { const char *name; uid_t uid; } domains[] = {
++		{ "unicorn-sys", (uid_t)-1 },
++		{ "unicorn-mobile", 501 },
++	};
++	unsigned i;
++
++	for (i = 0; i < sizeof(domains) / sizeof(domains[0]); i++) {
++		struct persona *existing = NULL;
++		struct persona *proxy = NULL;
++		size_t count = 1;
++		int error = 0;
++
++		if (persona_find(domains[i].name, PERSONA_ID_NONE,
++			&existing, &count) == 0) {
++			if (existing) {
++				persona_put(existing);
++			}
++			continue;
++		}
++		proxy = persona_alloc(PERSONA_ID_NONE, domains[i].name,
++			PERSONA_SYSTEM_PROXY, NULL, domains[i].uid, &error);
++		if (!proxy) {
++			printf("12SPROPERSONA alloc %s failed %d\n",
++				domains[i].name, error);
++			continue;
++		}
++		error = persona_init_begin(proxy);
++		persona_init_end(proxy, error);
++		if (error) {
++			persona_put(proxy);
++			printf("12SPROPERSONA init %s failed %d\n",
++				domains[i].name, error);
++			continue;
++		}
++		printf("12SPROPERSONA ready %s id=%u uid=%d\n",
++			domains[i].name, proxy->pna_id, (int)domains[i].uid);
++	}
++}
++
+ struct persona *
+ persona_proc_get(pid_t pid)
+ {
+--- a/bsd/kern/bsd_init.c
++++ b/bsd/kern/bsd_init.c
+@@ -1294,6 +1294,12 @@
+ 
+ 	bsd_init_kprintf("bsd_do_post - done");
+ 
++#if CONFIG_PERSONAS
++	{
++		extern void unicorn_persona_proxy_bootstrap(void);
++		unicorn_persona_proxy_bootstrap();
++	}
++#endif
+ 	load_init_program(p);
+ 	lock_trace = 1;
+ }

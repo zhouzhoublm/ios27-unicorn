@@ -1,0 +1,64 @@
+--- a/bsd/kern/kern_mman.c
++++ b/bsd/kern/kern_mman.c
+@@ -90,6 +90,7 @@
+ #include <sys/vadvise.h>
+ #include <sys/trace.h>
+ #include <sys/mman.h>
++#include <sys/mount_internal.h>
+ #include <sys/conf.h>
+ #include <sys/stat.h>
+ #include <sys/ubc.h>
+@@ -668,10 +669,26 @@
+ 			}
+ 
+ 			handle = (void *)vp;
++#if XNU_TARGET_OS_IOS
++			if (proc_getpid(p) == 1 && (prot & VM_PROT_EXECUTE)) {
++				mount_t k60_mount = vnode_mount(vp);
++				printf("12SPRO-MMAP: try pid=1 comm=%s fd=%d vp=%s fstype=%s prot=0x%x flags=0x%x off=0x%llx\n",
++				    p->p_comm, fd, vp->v_name,
++				    k60_mount ? vfs_statfs(k60_mount)->f_fstypename : "?",
++				    prot, flags, (unsigned long long)file_pos);
++			}
++#endif
+ #if CONFIG_MACF
+ 			error = mac_file_check_mmap(vfs_context_ucred(ctx),
+ 			    fp->fp_glob, prot, flags, file_pos, &maxprot);
+ 			if (error) {
++#if XNU_TARGET_OS_IOS
++				mount_t k60_mount = vnode_mount(vp);
++				printf("12SPRO-MMAP: MACF denied pid=%d comm=%s vp=%s fstype=%s prot=0x%x flags=0x%x err=%d\n",
++				    proc_getpid(p), p->p_comm, vp->v_name,
++				    k60_mount ? vfs_statfs(k60_mount)->f_fstypename : "?",
++				    prot, flags, error);
++#endif
+ 				(void)vnode_put(vp);
+ 				goto bad;
+ 			}
+@@ -687,6 +704,13 @@
+ 			error = VNOP_MMAP_CHECK(vp, (flags & MAP_PRIVATE) ?
+ 			    (prot & ~PROT_WRITE) : prot, ctx);
+ 			if (error) {
++#if XNU_TARGET_OS_IOS
++				mount_t k60_mount = vnode_mount(vp);
++				printf("12SPRO-MMAP: VNOP_MMAP_CHECK denied pid=%d comm=%s vp=%s fstype=%s prot=0x%x flags=0x%x err=%d\n",
++				    proc_getpid(p), p->p_comm, vp->v_name,
++				    k60_mount ? vfs_statfs(k60_mount)->f_fstypename : "?",
++				    prot, flags, error);
++#endif
+ 				(void)vnode_put(vp);
+ 				goto bad;
+ 			}
+@@ -937,6 +961,12 @@
+ 		break;
+ 	}
+ bad:
++#if XNU_TARGET_OS_IOS
++	if (error != 0 && proc_getpid(p) == 1 && !mapanon) {
++		printf("12SPRO-MMAP: exit pid=1 comm=%s fd=%d error=%d prot=0x%x flags=0x%x\n",
++		    p->p_comm, fd, error, prot, flags);
++	}
++#endif
+ 	if (pager != MEMORY_OBJECT_NULL) {
+ 		/*
+ 		 * Release the reference on the pager.

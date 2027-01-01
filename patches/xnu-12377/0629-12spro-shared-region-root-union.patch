@@ -1,0 +1,101 @@
+--- a/bsd/vm/vm_unix.c
++++ b/bsd/vm/vm_unix.c
+@@ -1446,6 +1446,67 @@
+ }
+ #endif
+ 
++#if XNU_TARGET_OS_IOS && !CONFIG_CSR
++#if !DEVELOPMENT && !DEBUG
++#error The K60 root-union shared-cache authorization is a development instrument
++#endif
++extern volatile int native_owner_cache_status;
++extern volatile int native_owner_cache_authorized;
++extern volatile int native_owner_cache_root_recheck;
++extern volatile int native_owner_cache_readonly;
++extern volatile uintptr_t native_owner_cache_current_root;
++extern volatile dev_t native_owner_cache_selected_device;
++extern volatile dev_t native_owner_cache_mounted_device;
++
++/*
++ * The K60 root union places the authenticated SystemOS shared cache behind
++ * /System on a read-only APFS mount. The stock shared-region check only accepts
++ * the process root volume or the preboot cryptex volume, so authorize the exact
++ * cache directory once the owner-cache mount has been verified.
++ */
++static boolean_t
++native_owner_shared_cache_root_union(vnode_t process_root, vnode_t file)
++{
++	const char *directory = "/System/Library/Caches/com.apple.dyld";
++	vnode_t expected_parent = NULLVP, device_vnode = NULLVP;
++	mount_t root_mount, cache_mount;
++	dev_t actual = NODEV;
++	boolean_t authorized = FALSE;
++
++	if (process_root != rootvnode || !file || vnode_vtype(file) != VREG ||
++	    native_owner_cache_status != 0 || !native_owner_cache_authorized ||
++	    !native_owner_cache_root_recheck || !native_owner_cache_readonly ||
++	    native_owner_cache_current_root != (uintptr_t)rootvnode ||
++	    native_owner_cache_selected_device == NODEV ||
++	    native_owner_cache_selected_device != native_owner_cache_mounted_device) {
++		return FALSE;
++	}
++	root_mount = vnode_mount(process_root);
++	cache_mount = vnode_mount(file);
++	if (!root_mount || !cache_mount ||
++	    !(vfs_flags(root_mount) & MNT_RDONLY) || !(vfs_flags(cache_mount) & MNT_RDONLY) ||
++	    strcmp(vfs_statfs(root_mount)->f_fstypename, "apfs") ||
++	    strcmp(vfs_statfs(cache_mount)->f_fstypename, "apfs")) {
++		return FALSE;
++	}
++	device_vnode = vfs_devvp(cache_mount);
++	if (!device_vnode) {
++		return FALSE;
++	}
++	actual = vnode_specrdev(device_vnode);
++	vnode_put(device_vnode);
++	if (actual != native_owner_cache_selected_device ||
++	    vnode_lookup(directory, 0, &expected_parent, vfs_context_current())) {
++		return FALSE;
++	}
++	authorized = vnode_vtype(expected_parent) == VDIR &&
++	    vnode_mount(expected_parent) == cache_mount &&
++	    vnode_parent(file) == expected_parent;
++	vnode_put(expected_parent);
++	return authorized;
++}
++#endif
++
+ /*
+  * Setup part of _shared_region_map_and_slide().
+  * It had to be broken out of _shared_region_map_and_slide() to
+@@ -1781,7 +1842,19 @@
+ #if defined(XNU_OWNER_CACHE_CARRIER) && XNU_OWNER_CACHE_CARRIER
+ 		boolean_t owner_carrier = FALSE;
+ #endif
+-		if (srfmp->vp->v_mount != rdir_vp->v_mount) {
++#if XNU_TARGET_OS_IOS && !CONFIG_CSR
++		boolean_t native_owner_union_cache = native_owner_shared_cache_root_union(rdir_vp, srfmp->vp);
++		printf("12SPRO-SR: %s owner_root_union=%d status=%d auth=%d rr=%d ro=%d sel=%d mnt=%d\n",
++		    srfmp->vp->v_name, native_owner_union_cache, native_owner_cache_status,
++		    native_owner_cache_authorized, native_owner_cache_root_recheck,
++		    native_owner_cache_readonly, (int)native_owner_cache_selected_device,
++		    (int)native_owner_cache_mounted_device);
++#endif
++		if (srfmp->vp->v_mount != rdir_vp->v_mount
++#if XNU_TARGET_OS_IOS && !CONFIG_CSR
++		    && !native_owner_union_cache
++#endif
++		    ) {
+ #if defined(XNU_OWNER_CACHE_CARRIER) && XNU_OWNER_CACHE_CARRIER
+ 			owner_carrier = native_owner_shared_cache_carrier(rdir_vp, srfmp->vp);
+ #endif
+@@ -1819,6 +1892,9 @@
+ #if defined(XNU_OWNER_CACHE_CARRIER) && XNU_OWNER_CACHE_CARRIER && !CONFIG_CSR
+ 		    && !owner_carrier
+ #endif
++#if XNU_TARGET_OS_IOS && !CONFIG_CSR
++		    && !native_owner_union_cache
++#endif
+ 		    ) {
+ 			char **expected_scdir_path = is_driverkit ? driverkit_scdir_path : scdir_path;
+ 			struct vnode *scdir_vp = NULL;

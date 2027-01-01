@@ -1,0 +1,31 @@
+# K60 diagnostic (2027-01-01): the current usblog driver has no panic-flush
+# hook, so panic banners do not reach the captured USB CDC log. Before panic(),
+# print the fileset return address and x17 (the GOT slot used by the kext auth
+# stub) through the normal console path and wait 500 ms so the USB worker can
+# drain it. Remove after identifying the import.
+--- a/osfmk/kern/debug.c
++++ b/osfmk/kern/debug.c
+@@ -2588,6 +2588,23 @@
+ void
+ unixnu_fileset_unmapped(uint64_t arg0, uint64_t arg1)
+ {
++	uint64_t trace_ra;
++	uint64_t trace_x17;
++	extern void delay(int);
++
++	/*
++	 * K60 diagnostic (2027-01-01): the current usblog driver has no
++	 * panic-flush hook, so the panic banner never reaches the captured USB
++	 * CDC stream. Capture x17 before any call clobbers it: the kext auth stub
++	 * leaves the GOT slot address there. Print the return address and x17
++	 * through the normal console path and give the USB worker time to drain
++	 * it before panic() stops the other CPUs.
++	 */
++	__asm__ __volatile__("mov %0, x17" : "=r" (trace_x17));
++	trace_ra = (uint64_t)__builtin_ptrauth_strip(__builtin_return_address(0), 0);
++	printf("K60 FILESET-TRACE: return=0x%llx x17=0x%llx arg0=0x%llx arg1=0x%llx\n",
++	    trace_ra, trace_x17, arg0, arg1);
++	delay(500000);
+ 	panic("fileset: original component called an unmapped kernel function from %p (x0 0x%llx x1 0x%llx)",
+ 	    __builtin_ptrauth_strip(__builtin_return_address(0), 0), arg0, arg1);
+ }
