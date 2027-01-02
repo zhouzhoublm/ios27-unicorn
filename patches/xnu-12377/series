@@ -471,3 +471,6 @@ armcpu-sleep-hook.patch
 # 12S Pro bring-up test: xpcproxy also calls mkpath_np -> mkdirat("/dev"); return EEXIST for non-pid-1
 # when /dev resolves, so xpcproxy stdout setup stops failing EROFS. Test 40, kernel-only.
 0642-12spro-xpcproxy-mkdirat-dev-bypass.patch
+
+# 12S Pro bring-up test: devfs /dev/console mode 0666 so xpcproxy can open it O_RDWR (Test 41, kernel-only).
+0643-12spro-devfs-console-0666.patch

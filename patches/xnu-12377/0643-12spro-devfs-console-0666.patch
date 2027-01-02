@@ -1,0 +1,11 @@
+--- a/bsd/miscfs/devfs/devfs_vfsops.c
++++ b/bsd/miscfs/devfs/devfs_vfsops.c
+@@ -113,7 +113,7 @@
+ 		return ENOTSUP;
+ 	}
+ 	devfs_make_node(makedev(0, 0), DEVFS_CHAR,
+-	    UID_ROOT, GID_WHEEL, 0622, "console");
++	    UID_ROOT, GID_WHEEL, 0666, "console");
+ 	devfs_make_node(makedev(2, 0), DEVFS_CHAR,
+ 	    UID_ROOT, GID_WHEEL, 0666, "tty");
+ #if CONFIG_DEV_KMEM
