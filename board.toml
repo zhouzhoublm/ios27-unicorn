@@ -434,6 +434,9 @@ kernel_args = [
   "native-source-storage=1", "sheng-aks=1", "sheng-no-lc=1", "owner-dataprotect=1",
   "no-effaceable-storage=1",
   "k60_usblog=2", "k60_console_export=1", "k60_fontscale=3",
+  "sheng-exc-name=SpringBoard,backboardd,devicerecoverytool,mobileactivationd,logd,runningboardd,UserEventAgent",
+  "oslog_stream_size=131072",
+  "k60_entitlement_allow=1",
   "k60_root_partition=userdata",
 ]
 

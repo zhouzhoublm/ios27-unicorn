@@ -1,0 +1,63 @@
+--- a/iokit/bsddev/IOKitBSDInit.cpp
++++ b/iokit/bsddev/IOKitBSDInit.cpp
+@@ -1660,6 +1660,49 @@
+ }
+ 
+ /*
++ * 12S Pro bring-up (K60 pitfall #97): with amfi_get_out_of_my_way=1 the AMFI
++ * entitlement bridge cannot answer queries. Two entitlements are required by
++ * daemons during early userland, and their denial aborts critical processes:
++ * the low-space I/O policy (runningboardd, UserEventAgent) and persona
++ * management. This opt-in allow-list answers only those two without the
++ * launchd-unstable full entitlement parser.
++ */
++static bool
++k60_entitlement_allow_enabled(void)
++{
++	static int enabled = -1;
++
++	if (enabled < 0) {
++		uint32_t value = 0;
++
++		enabled = (PE_parse_boot_argn("k60_entitlement_allow", &value,
++		    sizeof(value)) && value != 0) ? 1 : 0;
++		if (enabled) {
++			IOLog("K60ENT allow-list active (amfi %s)\n",
++			    amfi == NULL ? "NULL" : "present");
++		}
++	}
++	return enabled == 1;
++}
++
++static bool
++k60_entitlement_is_allowed(const char *name)
++{
++	static const char * const allowed[] = {
++		"com.apple.private.vfs.allow-low-space-writes",
++		"com.apple.private.persona-mgmt",
++	};
++	size_t i;
++
++	for (i = 0; i < sizeof(allowed) / sizeof(allowed[0]); i++) {
++		if (strcmp(name, allowed[i]) == 0) {
++			return true;
++		}
++	}
++	return false;
++}
++
++/*
+  * Reminder to reader: This only returns `true` if:
+  *  - The entitlement is boolean-valued
+  *  - The value is `true`
+@@ -1684,6 +1727,10 @@
+ 		return false;
+ 	}
+ 
++	if (k60_entitlement_allow_enabled() && k60_entitlement_is_allowed(entitlement)) {
++		return true;
++	}
++
+ 	kern_return_t ret = amfi->OSEntitlements.queryEntitlementBooleanWithProc(
+ 		proc,
+ 		entitlement);

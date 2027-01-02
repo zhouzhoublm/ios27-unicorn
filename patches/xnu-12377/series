@@ -474,3 +474,8 @@ armcpu-sleep-hook.patch
 
 # 12S Pro bring-up test: devfs /dev/console mode 0666 so xpcproxy can open it O_RDWR (Test 41, kernel-only).
 0643-12spro-devfs-console-0666.patch
+
+# 12S Pro bring-up test: answer only allow-low-space-writes and persona-mgmt as true
+# behind k60_entitlement_allow=1, so runningboardd/UserEventAgent do not abort on EPERM.
+# Test 45, kernel-only.
+0644-12spro-entitlement-allow-list.patch
