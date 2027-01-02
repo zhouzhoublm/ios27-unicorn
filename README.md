@@ -3,10 +3,11 @@
 > **这是 Xiaomi 12S Pro（unicorn，SM8475）的 iOS 27.0.1 / 24A446 迁移工作树**，
 > 以 K60 mainline 为基线。当前进度、测试证据和下一步见
 > [`docs/12spro/README.md`](docs/12spro/README.md)。
-> 截至 Test 40（2027-01-02）：launchd 全程存活，SpringBoard（pid 30）到达
-> `service state: running` 并保持运行；所有测试均为 kernel-only `fastboot boot`，
-> userdata 仍是 Test 35 基线。剩余主要阻塞是 xpcproxy 打开 `/dev/console`
-> 的 EACCES；Unicorn 显示、FTS 触摸、GPU/DPU、电池和 BT/WiFi 等硬件层尚未移植。
+> 截至 Test 41（2027-01-02）：launchd 全程存活；SpringBoard（pid 30）与
+> backboardd（pid 60）处于 `service state: running`，62 个非 logd 服务 running，
+> 所有 stdout 错误已归零；当前只剩 logd 连续 `SIGTRAP` 崩溃。所有测试均为
+> kernel-only `fastboot boot`，userdata 仍是 Test 35 基线；Unicorn 显示、FTS
+> 触摸、GPU/DPU、电池和 BT/WiFi 等硬件层尚未移植。
 > 下方 K60 主线状态是上游说明，不代表 12S Pro 的硬件现状。
 
 Redmi K60（代号 **mondrian**，高通 **SM8475**）的 UniXNU 设备支持仓库。
