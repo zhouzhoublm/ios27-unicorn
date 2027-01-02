@@ -1,0 +1,203 @@
+{
+  "date": "2027-01-02",
+  "artifact": "unicorn-ios27-12spro-20270102-ownerdata-256m",
+  "purpose": "Test 46: payload-only 256 MiB OwnerData seed. The seed was built and validated locally (199-entry tree equal, apfsck RC 0; no Mac). Two boot attempts produced no serial port and are INVALID.",
+  "seed_build": {
+    "date": "2027-01-02",
+    "purpose": "Grow the in-memory OwnerData seed from 32 MiB to 256 MiB locally without a Mac, then boot it in a payload-only Test 46.",
+    "source_seed": {
+      "path": "/root/ios27-k60/work/data-seed-grow/original-k60-data-seed-32m.dbr",
+      "bytes": 33554432,
+      "sha256": "5fd2f3566e989d11cde74289151888392615a4771e5b616ff5e98ca3b24ffc03",
+      "fs_block_count": 8192
+    },
+    "new_seed": {
+      "path": "/root/ios27-k60/work/data-seed-grow/ownerdata-256m-filled.img",
+      "bytes": 268435456,
+      "sha256": "7200fdd45e61bd487e43739c559279134a34a2bcc5764fbbd071898261a55cdf",
+      "fs_block_count": 65536,
+      "fs_block_size": 4096,
+      "volume_name": "OwnerData",
+      "volume_uuid": "6DCCF70A-6FD6-403E-ACED-95313CD7CBB8",
+      "fs_role": 0,
+      "case_insensitive": true
+    },
+    "packed_seed": {
+      "path": "/root/ios27-k60/seed-packed/k60-data-seed-packed.dbr",
+      "encoded_bytes": 1015952,
+      "encoded_sha256": "4d1fab34c5d1d930080a9482d0591400f80e1bb508c7aad1df86559d5f1cfab6",
+      "logical_bytes": 268435456,
+      "logical_sha256": "7200fdd45e61bd487e43739c559279134a34a2bcc5764fbbd071898261a55cdf",
+      "format": "DBRDISK1"
+    },
+    "tree_compare": {
+      "old_entries": 199,
+      "new_entries": 199,
+      "dirs": 162,
+      "files": 36,
+      "symlinks": 1,
+      "entries_with_xattrs": 1,
+      "missing": 0,
+      "extra": 0,
+      "different": 0,
+      "string": "old/new trees match"
+    },
+    "apfsck_rc": 0,
+    "qemu_copy_rc": 0,
+    "copy_rc": 0,
+    "known_warnings": [
+      "UBSAN array-index-out-of-bounds in xattr.c:47 while busybox readlink reads a symlink xattr (non-fatal; symlink target and xattr match after copy).",
+      "Unmount-time apfs_sync_fs reported \"internal pool seems full\"/\"no free blocks in ip\" and aborted the final sync transaction (within experimental linux-apfs-rw 0.3.2 write support); the committed tree remained complete, apfsck clean and the image mounts in APFS tools. Apple APFS compatibility is untested until Test 46 boots."
+    ],
+    "fs_module": {
+      "name": "linux-apfs-rw",
+      "version": "0.3.2-0ubuntu6.2",
+      "module": "apfs-6.8.0-163-seedfix.ko",
+      "module_sha256": "a4320ff77a28c772f5bfefb0bf63e8b1615f65aa17cd8c7371c6714f17608638",
+      "fixes": [
+        "dir.c: strscpy -> unsafe_memcpy for three flexible-array dentry/sibling name copies (6.8 FORTIFY false positive).",
+        "xattr.c: strscpy -> unsafe_memcpy for flexible-array xattr name.",
+        "inode.c: ignore generic_update_time() S_* return mask instead of treating it as an error in apfs_update_time().",
+        "transaction.c: add diagnostic dump_stack() at apfs_transaction_abort (debug aid)."
+      ]
+    },
+    "payload_build": {
+      "payload_sha256": "011e009e492c6b01132a7846aab6f138cf4769084a755c8eeb61fb6935cdd81d",
+      "data_ramdisk_sha256": "4d1fab34c5d1d930080a9482d0591400f80e1bb508c7aad1df86559d5f1cfab6",
+      "payload_kernel_sha256": "138916af915c2df153063862da49da345f7d56744a268c0d1eb2ad2ca8251075",
+      "payload_bytes": 201326592
+    },
+    "kernel_unchanged": {
+      "kernel_sha256": "c3e2e607cb013eb1692aa7f68c632500dbc3842d9d7900a8f9bcc5b9683bdbc4",
+      "prepatch_sha256": "9d12939e7145f1227d013a239d454040aad86118d8ac2fa496422d19f208bcca"
+    },
+    "boot": {
+      "boot_sha256": "a80abbb45cd98c9db1513ce09d1d6aeb2331a98899c3ae9141eecb3eb077a13d",
+      "image_bytes": 201924608,
+      "ramdisk_bytes": 201326592
+    }
+  },
+  "test46_result": {
+    "verdict": "INVALID",
+    "attempt_count": 2,
+    "serial_bytes": 0,
+    "reason": "port-not-observed on both attempts",
+    "evidence": [
+      "/mnt/c/ios27/work/migration-k60/evidence/stage0-ios27-12spro-20270102-46",
+      "/mnt/c/ios27/work/migration-k60/evidence/stage0-ios27-12spro-20270102-46-retry"
+    ]
+  },
+  "build": {
+    "kernel_prepatch_sha256": "9d12939e7145f1227d013a239d454040aad86118d8ac2fa496422d19f208bcca",
+    "kernel_patched_sha256": "c3e2e607cb013eb1692aa7f68c632500dbc3842d9d7900a8f9bcc5b9683bdbc4",
+    "payload_sha256": "011e009e492c6b01132a7846aab6f138cf4769084a755c8eeb61fb6935cdd81d",
+    "boot_sha256": "a80abbb45cd98c9db1513ce09d1d6aeb2331a98899c3ae9141eecb3eb077a13d",
+    "boot_bytes": 201924608,
+    "native_sha256": "50efa2e488d4e7fb5601f0e285847535f1a450f935839e6ccb9cc9f4e991e976",
+    "fresh_map_sha256": "cdd557f410483ed5336769747cc958912fc1e5b0a0add1006ce6a5cdcdae02dc",
+    "merged_map_sha256": "c0da2dc260f602b06198246f2431448b02e376f400bc285f39b24f4e85429039",
+    "payload_kernel_sha256": "138916af915c2df153063862da49da345f7d56744a268c0d1eb2ad2ca8251075",
+    "root_policies_sha256": "9d261ba8c9b37c71336e3eb25b8f3883a9faa9cc5e871821a2dfb9260dd71d8c",
+    "os_image_sha256": "8b09c57deeaec46cf70fce072478c6efd0169ea486d9ac64faa756f1f6e90d25",
+    "os_hashtable_sha256": "35b90c4d7bf82c6a84b263c13e773db21638239f7cc04904635b4fd8b8378001",
+    "launchd_ios_sha256": "17beb20e541b8a278e1d2b545d4208842163c964a52e9e98c16ddea8757f4f6f",
+    "userdata_sha256": "f6bcb5187cffc5cb0fdbf7a2d10b83e2ce464b1ec9fe392e77b0ba5ebbc04734",
+    "userdata_bytes": 18975031296,
+    "references_kernelcache_sha256": "fa07057bf34f33af1ec26681ad0c87c13e5aaa548a300740eddb0e92876e5f95",
+    "reference_kernel_sha256": "71d351ceaa0d032f9c554195278e58a35ee3983a9876fde39987af225e1ddc05",
+    "data_ramdisk_sha256": "4d1fab34c5d1d930080a9482d0591400f80e1bb508c7aad1df86559d5f1cfab6",
+    "payload_bytes": 201326592,
+    "kernel_args": "-v debug=0x14e kt_fixed_zones=120 -no_slto_panic ml-timeout-sched-preemption=0 sched_preemption_disable_debug_mode=0 use_contiguous_hint=0 amfi_get_out_of_my_way=1 cs_enforcement_disable=1 cs_library_val_enable=0 dyld_flags=0x200008 launchd_unsecure_cache=1 launchd_log_serial=1 -uketextconsole -ukedeferredconsole native-source-storage=1 sheng-aks=1 sheng-no-lc=1 owner-dataprotect=1 no-effaceable-storage=1 k60_usblog=2 k60_console_export=1 k60_fontscale=3 sheng-exc-name=SpringBoard,backboardd,devicerecoverytool,mobileactivationd,logd,runningboardd,UserEventAgent oslog_stream_size=131072 k60_entitlement_allow=1 k60_root_partition=userdata"
+  },
+  "boot_attempts": [
+    {
+      "image": "C:\\ios27\\work\\migration-k60\\artifacts\\unicorn-ios27-12spro-20270102-ownerdata-256m\\boot.img",
+      "imageSha256": "A80ABBB45CD98C9DB1513CE09D1D6AEB2331A98899C3AE9141EECB3EB077A13D",
+      "serial": "5f6d7677",
+      "startedAt": "2027-01-02T14:10:20.0944385+08:00",
+      "captureArmed": true,
+      "bootAccepted": true,
+      "bootExitCode": 0,
+      "returnedToFastboot": true,
+      "error": null,
+      "finishedAt": "2027-01-02T14:15:42.7339434+08:00",
+      "bootClaimBusy": false,
+      "actor": "unicorn-migration"
+    },
+    {
+      "image": "C:\\ios27\\work\\migration-k60\\artifacts\\unicorn-ios27-12spro-20270102-ownerdata-256m\\boot.img",
+      "imageSha256": "A80ABBB45CD98C9DB1513CE09D1D6AEB2331A98899C3AE9141EECB3EB077A13D",
+      "serial": "5f6d7677",
+      "startedAt": "2027-01-02T14:19:50.2009411+08:00",
+      "captureArmed": true,
+      "bootAccepted": true,
+      "bootExitCode": 0,
+      "returnedToFastboot": false,
+      "error": null,
+      "finishedAt": "2027-01-02T14:29:53.0244590+08:00",
+      "bootClaimBusy": false,
+      "actor": "unicorn-migration"
+    }
+  ],
+  "captures": [
+    {
+      "state": "port-not-observed",
+      "complete": false,
+      "bytes": 0,
+      "log": "C:\\ios27\\work\\migration-k60\\evidence\\stage0-ios27-12spro-20270102-46\\console.log",
+      "logSha256": "E3B0C44298FC1C149AFBF4C8996FB92427AE41E4649B934CA495991B7852B855",
+      "portSeen": false,
+      "portOpened": false,
+      "openErrors": 0,
+      "lastError": null,
+      "stopReason": "fastboot-return",
+      "panicMarker": null,
+      "resetMarker": null,
+      "reopenCount": 0,
+      "lastDataAt": null,
+      "startedAt": "2027-01-02T14:10:21.8893910+08:00",
+      "finishedAt": "2027-01-02T14:15:42.5703571+08:00",
+      "pid": 22524
+    },
+    {
+      "state": "port-not-observed",
+      "complete": false,
+      "bytes": 0,
+      "log": "C:\\ios27\\work\\migration-k60\\evidence\\stage0-ios27-12spro-20270102-46-retry\\console.log",
+      "logSha256": "E3B0C44298FC1C149AFBF4C8996FB92427AE41E4649B934CA495991B7852B855",
+      "portSeen": false,
+      "portOpened": false,
+      "openErrors": 0,
+      "lastError": null,
+      "stopReason": "port-timeout",
+      "panicMarker": null,
+      "resetMarker": null,
+      "reopenCount": 0,
+      "lastDataAt": null,
+      "startedAt": "2027-01-02T14:19:51.9488156+08:00",
+      "finishedAt": "2027-01-02T14:29:52.6226307+08:00",
+      "pid": 14376
+    }
+  ],
+  "analysis": {
+    "status": "hypothesis only; not proven by Test 46 because no serial was captured",
+    "kernel_order": "In bsd/kern/bsd_init.c bsd_autoconf() calls native_source_storage_start() before k60_usblog_start(). package/SourceStorage.cpp starts the NativeUfs path and then start_data_disk() (NativeRamBlock) inside native_source_storage_start(); a Data disk start failure panics there and never reaches k60_usblog_start().",
+    "test45_reference": "In the Test 45 console, `SourceStorage: Data disk started` is L193 and the APFS disk4 probe lines precede `K60 USBLOG: worker entry` at L200. Therefore any failure in the Data disk / APFS probe window would yield exactly the observed no-serial, no-COM behavior.",
+    "current_uncertainty": "The available evidence cannot distinguish an Apple APFS rejection/panic, a NativeRamBlock failure, a bootloader/payload failure, or another pre-USBLOG failure. A Test 47 kernel-only prevlog replay (0645) is being built to retrieve the previous ramoops tail on the next known-good boot.",
+    "test47_patch": "0645-12spro-prevlog-replay-27.patch copies the previous ramoops tail in arm_init.c before clearing it and replays it through k60_usblog_start(); no functional boot change except the diagnostic replay."
+  },
+  "caveats": [
+    "No serial evidence exists for either attempt; do not infer a specific failure cause from these boots alone.",
+    "The device did not return to fastboot during the second capture; manual user action may be needed.",
+    "The seed-build known warnings (UBSAN in xattr read; unmount-time APFS sync abort under the experimental Linux APFS module) remain relevant only as seed-construction caveats until Apple APFS acceptance is actually observed."
+  ],
+  "next_step": "0645-12spro-prevlog-replay-27.patch copies the previous ramoops tail in arm_init.c before clearing it and replays it through k60_usblog_start(); no functional boot change except the diagnostic replay.",
+  "no_partition_written": true,
+  "test35_baseline": {
+    "os_image_sha256": "8b09c57deeaec46cf70fce072478c6efd0169ea486d9ac64faa756f1f6e90d25",
+    "launchd_ios_sha256": "17beb20e541b8a278e1d2b545d4208842163c964a52e9e98c16ddea8757f4f6f",
+    "userdata_sha256": "f6bcb5187cffc5cb0fdbf7a2d10b83e2ce464b1ec9fe392e77b0ba5ebbc04734",
+    "root_policies_sha256": "9d261ba8c9b37c71336e3eb25b8f3883a9faa9cc5e871821a2dfb9260dd71d8c",
+    "note": "The kernel is unchanged from Test 45 (c3e2e607...). Only the packed Data seed inside the payload/boot ramdisk changed (32 MiB -> 256 MiB). OS/userdata remain the Test 35 handlerfix baseline. Only `fastboot boot` was used; no partition was written."
+  }
+}

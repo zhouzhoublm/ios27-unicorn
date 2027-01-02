@@ -1,0 +1,159 @@
+{
+  "run": "stage0-ios27-12spro-20270102-47",
+  "date": "2027-01-02",
+  "test": 47,
+  "verdict": "DIAGNOSTIC BOOTED; PREVLOG TARGET NOT MET",
+  "build": {
+    "kernel_prepatch_sha256": "eccdf289be10f5d5db0489562984e44bdccb2073cafe558bdf1eb7d3cee1f798",
+    "kernel_patched_sha256": "85c5c7500c764c5e58feb43eeef4bad6a278a037f2fb60172ad84dca7e48d775",
+    "payload_sha256": "afbf7f596bba9083853b86dff65dc26a852da61a83194f5a4f9845f245d0f4e2",
+    "boot_sha256": "8a7429c5d7b948f7c37160f26efbcd284488df1130b282f01fbbe6a7b4da6444",
+    "native_firstbuild_sha256": "db3654c4d97a5d06c462af081b0798d1e37d7cec01620bd1ad0f7045c704a30b",
+    "fresh_map_sha256": "32468311c89092d6335d84f4a8a750c794286683f8e474d73ab3e72fcf7cc155",
+    "merged_map_sha256": "01c8e6f3f49758700703e7332f45b25079fcd409bdef8b28e4eb60bd5d2f00cc",
+    "amfi_exec_branch": "0xfffffff00b0d959c",
+    "data_seed": "Test 45 32 MiB packed seed, encoded SHA-256 bc57bd1d157558be59aed53b8f357daf5b5a70b318b955e347bd4b772785b31e"
+  },
+  "boot": {
+    "image": "C:\\ios27\\work\\migration-k60\\artifacts\\unicorn-ios27-12spro-20270102-prevlog\\boot.img",
+    "imageSha256": "8A7429C5D7B948F7C37160F26EFBCD284488DF1130B282F01FBBE6A7B4DA6444",
+    "serial": "5f6d7677",
+    "startedAt": "2027-01-02T14:47:06.6060518+08:00",
+    "captureArmed": true,
+    "bootAccepted": true,
+    "bootExitCode": 0,
+    "returnedToFastboot": false,
+    "error": null,
+    "finishedAt": "2027-01-02T14:55:18.2599756+08:00",
+    "bootClaimBusy": false,
+    "actor": "unicorn-migration"
+  },
+  "capture": {
+    "state": "captured",
+    "complete": true,
+    "bytes": 1086562,
+    "log": "C:\\ios27\\work\\migration-k60\\evidence\\stage0-ios27-12spro-20270102-47\\console.log",
+    "logSha256": "37DE2EEAA0427852EF06D3E00935FA22CC186F06A0F0895B899EC483E1A00536",
+    "portSeen": true,
+    "portOpened": true,
+    "openErrors": 0,
+    "lastError": null,
+    "stopReason": "budget",
+    "panicMarker": null,
+    "resetMarker": null,
+    "reopenCount": 0,
+    "lastDataAt": "2027-01-02T14:52:36.7613179+08:00",
+    "startedAt": "2027-01-02T14:47:08.3681740+08:00",
+    "finishedAt": "2027-01-02T14:55:17.7348812+08:00",
+    "pid": 31136
+  },
+  "log": {
+    "bytes": 1086562,
+    "lines": 10905,
+    "sha256": "37de2eeaa0427852ef06d3e00935fa22cc186f06a0f0895b899ec483e1a00536",
+    "path": "/mnt/c/ios27/work/migration-k60/evidence/stage0-ios27-12spro-20270102-47/console.log"
+  },
+  "markers": {
+    "K60PREV": 0,
+    "K60PREV begin": 0,
+    "K60PREV none": 0,
+    "K60PREV end": 0,
+    "pong-ramoops": 0,
+    "K60ENT allow-list active": 1,
+    "SourceStorage: Data disk started": 1,
+    "K60 USBLOG: worker entry": 1,
+    "K60 USBLOG: running (DSTS": 1,
+    "Firehose configured: 16 chunks, 8 io pages": 1,
+    "illegal firehose configuration": 0,
+    "Error setting low space io policy": 0,
+    "rebooting due to critical process crashes": 0,
+    "committing to system shutdown": 0,
+    "Rebooting to device recovery environment": 0,
+    "pid 1 exited": 0,
+    "crashed: logd": 0,
+    "sheng-exc: logd": 0,
+    "logd_helper": 79,
+    "ENOSPC": 229,
+    "K60-SPAWN": 426,
+    "internal event: SPAWNED": 204,
+    "internal event: EXITED": 91,
+    "service state: running": 202,
+    "Process[": 7,
+    "has crashed": 24
+  },
+  "key_line_numbers": {
+    "K60ENT allow-list active": 225,
+    "SourceStorage: Data disk started": 193,
+    "K60 USBLOG: worker entry": 200,
+    "K60 USBLOG: running (DSTS": 269,
+    "Dock: SpringBoard": null,
+    "K60PREV": null,
+    "pong-ramoops": null
+  },
+  "running": {
+    "raw_running_lines": 202,
+    "parsed_running_events": 182,
+    "parsed_unique_labels": 129,
+    "springboard_running_lines": [
+      2215
+    ],
+    "backboardd_running_lines": [
+      2730
+    ]
+  },
+  "exited_top": [
+    [
+      "user/501/com.apple.containermanagerd",
+      11
+    ],
+    [
+      "user/501/com.apple.MobileFileIntegrity",
+      9
+    ],
+    [
+      "user/501/com.apple.UserEventAgent-System",
+      9
+    ],
+    [
+      "system/com.apple.containermanagerd.system",
+      9
+    ],
+    [
+      "user/501/com.apple.lsd",
+      5
+    ],
+    [
+      "user/501/com.apple.mobile.lockdown",
+      3
+    ],
+    [
+      "user/501/com.apple.biomed",
+      3
+    ],
+    [
+      "user/501/com.apple.powerexceptionsd",
+      3
+    ],
+    [
+      "user/501/com.apple.peakpowermanagerd",
+      1
+    ],
+    [
+      "system/com.apple.iomfb_fdr_loader",
+      1
+    ]
+  ],
+  "findings": {
+    "boot_result": "PASS: the 0645 prevlog diagnostic kernel boots normally into userland with the known-good 32 MiB OwnerData seed. launchd remains alive, K60ENT allow-list is active, firehose is valid, logd has zero crashes, and no critical reboot or pid-1 exit is present in this capture.",
+    "diagnostic_result": "TARGET NOT MET: the intended previous-boot replay produced no output. The full 1,086,562-byte log has zero occurrences of K60PREV, K60PREV none/begin/end, and pong-ramoops.",
+    "build_and_call_evidence": "The call was compiled and linked: in the first-build native kernel, k60_usblog_start at fffffff007a289d4 contains `bl fffffff00753ae70 <_k60_prevlog_dump>` at fffffff007a28a2c, before kernel_thread_start; the installed and payload kernels both contain the _k60_prevlog_dump and _k60_usblog_start symbols.",
+    "output_path_evidence": "The replay helper in arm_init.c used kprintf. arm_init.o has undefined _kprintf, while SourceStorage.o and k60_usblog.o (the K60 USBLOG producer and source-storage logs that are visible) have undefined _printf. The native kernel also has distinct symbols _printf (fffffff007349200) and _kprintf (fffffff007bc83e4). The only K60PREV call path in the source used kprintf, and no K60PREV lines were captured.",
+    "precedent": "The old-line 0331 previous-boot replay also used printf, not kprintf.",
+    "conclusion": "The diagnostic implementation was wrong only in the output function: the prevlog messages did not enter the K60 USBLOG-captured console path. Test 48 adds 0646, replacing the four kprintf calls in k60_prevlog_dump with printf. No Test 46 root-cause conclusion is drawn from Test 47.",
+    "test46_trace_status": "Test 46 had already produced no serial on two attempts; the Test 47 boot cleared the ramoops header in arm_init as designed. Since Test 47 did not emit the saved previous ring, the Test 46 early log was not recovered. A fresh Test 46 256 MiB failure boot is required after the printf fix, followed by a Test 48 boot to replay its ramoops."
+  },
+  "next_step": "Test 48 uses 0646 (printf) with the 32 MiB seed to validate visible K60PREV output. Then a fresh Test 46 256 MiB failure boot must refill ramoops, followed by a Test 48 boot to recover its early log. No partition was written in Test 47.",
+  "partition_writes": "none (fastboot boot only)",
+  "evidence_dir": "/mnt/c/ios27/work/migration-k60/evidence/stage0-ios27-12spro-20270102-47",
+  "artifact_dir": "/mnt/c/ios27/work/migration-k60/artifacts/unicorn-ios27-12spro-20270102-prevlog"
+}

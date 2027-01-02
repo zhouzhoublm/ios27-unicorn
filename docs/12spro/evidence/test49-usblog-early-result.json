@@ -1,0 +1,190 @@
+{
+  "run": "stage0-ios27-12spro-20270102-49",
+  "date": "2027-01-02",
+  "test": 49,
+  "verdict": "DIAGNOSTIC SUCCESS: captured the same-boot failure; Apple APFS rejects the mkapfs/Linux 256 MiB seed at checkpoint-map entry validation",
+  "build": {
+    "kernel_prepatch_sha256": "3a8aee9fba603399d5ccad50b4cac92750d4225c14249a7e0afa49e1a73a6ff6",
+    "kernel_patched_sha256": "feda42a0f176a9320b776ac8cebc2bbd23896bbee2e861cc6419c90441620c79",
+    "payload_sha256": "5e711dd1a0a0f18036be2e9137354fb2a79e5ebaed2453caa0b9e86e63830387",
+    "boot_sha256": "714f1d34692d1d66ae0d6cf8b33f4d66a306d034540906be485ea28e1dc58903",
+    "native_firstbuild_sha256": "99e4e5ac955c28a1eccd3aa682f103acac5feb482997b60fe61b3dafd5816ae1",
+    "fresh_map_sha256": "0fd55dc2af8db40b54894c5b6ff8809f421a955ac78bdd4929a35e0d0ee58365",
+    "merged_map_sha256": "91916bcc1bd2e175ffd4e0384ce948eeb77e22558699e7590a35ed02f25b3283",
+    "amfi_exec_branch": "0xfffffff00b0d959c",
+    "data_seed": "256 MiB raw 7200fdd4... / packed 4d1fab34..."
+  },
+  "boot": {
+    "image": "C:\\ios27\\work\\migration-k60\\artifacts\\unicorn-ios27-12spro-20270102-usblog-early\\boot.img",
+    "imageSha256": "714F1D34692D1D66AE0D6CF8B33F4D66A306D034540906BE485EA28E1DC58903",
+    "serial": "5f6d7677",
+    "startedAt": "2027-01-02T15:46:58.0653726+08:00",
+    "captureArmed": true,
+    "bootAccepted": true,
+    "bootExitCode": 0,
+    "returnedToFastboot": false,
+    "error": null,
+    "finishedAt": "2027-01-02T15:55:08.9760152+08:00",
+    "bootClaimBusy": false,
+    "actor": "unicorn-migration"
+  },
+  "capture": {
+    "state": "captured",
+    "complete": true,
+    "bytes": 22275,
+    "log": "C:\\ios27\\work\\migration-k60\\evidence\\stage0-ios27-12spro-20270102-49\\console.log",
+    "logSha256": "092D55AC2FE7B8B5DC88CE6FABA6EFAFC61D0336930BF4FA886C0A079F866DD2",
+    "portSeen": true,
+    "portOpened": true,
+    "openErrors": 0,
+    "lastError": null,
+    "stopReason": "budget",
+    "panicMarker": null,
+    "resetMarker": null,
+    "reopenCount": 0,
+    "lastDataAt": "2027-01-02T15:48:39.3668292+08:00",
+    "startedAt": "2027-01-02T15:46:59.8010869+08:00",
+    "finishedAt": "2027-01-02T15:55:08.6383683+08:00",
+    "pid": 27528
+  },
+  "log": {
+    "bytes": 22275,
+    "lines": 397,
+    "sha256": "092d55ac2fe7b8b5dc88ce6faba6efafc61d0336930bf4fa886c0a079f866dd2",
+    "path": "/mnt/c/ios27/work/migration-k60/evidence/stage0-ios27-12spro-20270102-49/console.log"
+  },
+  "markers": {
+    "T49 early USBLOG start": 1,
+    "T49 early USBLOG wait done": 1,
+    "T49 NativeRamBlock: start provider=": 1,
+    "T49 NativeRamBlock: sparse logical=": 1,
+    "T49 NativeRamBlock: start OK": 1,
+    "T49 Data disk failed": 0,
+    "SourceStorage: Data disk started": 1,
+    "K60 USBLOG: worker entry": 1,
+    "K60 USBLOG: running (DSTS": 1,
+    "K60PREV": 1,
+    "K60PREV none": 1,
+    "K60ENT allow-list active": 1,
+    "unexpected checkpoint map entry address": 4,
+    "failed to find valid checkpoint": 1,
+    "nx_checkpoint_load_data:398": 4,
+    "nx_mount:1478": 1,
+    "launchd": 0,
+    "pid 1 exited": 0,
+    "panic": 0
+  },
+  "key_line_numbers": {
+    "SourceStorage: T49 early USBLOG start": 193,
+    "K60PREV none": 194,
+    "K60 USBLOG: worker entry": 195,
+    "SourceStorage: T49 early USBLOG wait done": 328,
+    "T49 NativeRamBlock: start provider=": 329,
+    "T49 NativeRamBlock: sparse logical=": 331,
+    "T49 NativeRamBlock: start OK": 333,
+    "SourceStorage: Data disk started": 350,
+    "unexpected checkpoint map entry address": 337,
+    "failed to find valid checkpoint": 349,
+    "K60ENT allow-list active": 376,
+    "K60 USBLOG: running (DSTS": 210
+  },
+  "cpm_analysis": {
+    "apple32": {
+      "descriptor_blocks": 8,
+      "data_base": 9,
+      "data_index": 10,
+      "data_len": 4,
+      "current_xid4_cpm_paddr_order": [
+        "0x13",
+        "0x14",
+        "0x15",
+        "0x16"
+      ],
+      "current_xid4_cpm_type_order": [
+        "spaceman",
+        "reaper",
+        "freequeue",
+        "freequeue"
+      ],
+      "note": "CPM entries are in ascending data-area block order; Apple APFS mounts this seed (Test 45)."
+    },
+    "new256_unsorted": {
+      "descriptor_blocks": 64,
+      "data_base": 65,
+      "data_index": 12,
+      "data_len": 4,
+      "xid1_paddr_order": [
+        "0x41",
+        "0x44",
+        "0x42",
+        "0x43"
+      ],
+      "xid2_paddr_order": [
+        "0x45",
+        "0x48",
+        "0x46",
+        "0x47"
+      ],
+      "xid3_paddr_order": [
+        "0x49",
+        "0x4c",
+        "0x4a",
+        "0x4b"
+      ],
+      "xid4_paddr_order": [
+        "0x4d",
+        "0x50",
+        "0x4e",
+        "0x4f"
+      ],
+      "xid4_type_order": [
+        "reaper",
+        "spaceman",
+        "freequeue",
+        "freequeue"
+      ],
+      "note": "CPM entries are not in data-area address order: entry 1 is the spaceman at start+3, while Apple expects entry 1 at start+1."
+    },
+    "new256_sorted": {
+      "raw_sha256": "e5ee99e61ad64f2287e24b2c73f65636dafe1fdf8f6daf71e92c5093ed710b9c",
+      "xid1_paddr_order": [
+        "0x41",
+        "0x42",
+        "0x43",
+        "0x44"
+      ],
+      "xid2_paddr_order": [
+        "0x45",
+        "0x46",
+        "0x47",
+        "0x48"
+      ],
+      "xid3_paddr_order": [
+        "0x49",
+        "0x4a",
+        "0x4b",
+        "0x4c"
+      ],
+      "xid4_paddr_order": [
+        "0x4d",
+        "0x4e",
+        "0x4f",
+        "0x50"
+      ],
+      "note": "All four CPM blocks sorted by cpm_paddr and their Fletcher-64 checksums fixed; apfsck RC 0; 199-entry file tree identical; Test 50 built with this seed."
+    }
+  },
+  "findings": {
+    "early_usblog_works": "SourceStorage printed T49 early USBLOG start at L193; k60_usblog_start spawned the K60 USBLOG worker (L195) and the host opened COM4 before the Data-disk probe. This solved the serial-less same-boot observation problem.",
+    "native_ramblock_works": "At L331 NativeRamBlock allocated its 65536-entry sparse page table (logical 268435456), and at L333 reported start OK logical=268435456 sparse=1 resident=1015808. SourceStorage reported Data disk started at L350. The 512 KiB page-table allocation and sparse import succeed; the 256 MiB capacity is supported.",
+    "apple_apfs_rejects_seed": "Apple APFS enumerated disk4 with block count 65536, then nx_checkpoint_load_data:398 reported 4 unexpected checkpoint map entry addresses (0x50 vs 0x4e, 0x4c vs 0x4a, 0x48 vs 0x46, 0x44 vs 0x42), all four checkpoints could not be loaded (error 92), and nx_mount:1478 ended with \"disk4 failed to find valid checkpoint: 2\". The OwnerData volume therefore does not mount.",
+    "no_soft_fail_panic": "T49 Data disk failed count is 0: NativeRamBlock did not fail. The soft-fail path was not needed for this failure; the Apple APFS checkpoint failure is the blocker.",
+    "boot_progress": "After the disk4 checkpoint failure the boot continued through disk1/root and disk3/SystemOS mounts, then stopped emitting serial logs at 15:48:39. The capture budget ran to 15:55:08 with no further data. launchd and pid 1 exited counts are 0: the 256 MiB seed currently prevents reaching userland.",
+    "root_cause": "The mkapfs/Linux-APFS 256 MiB seed stores each checkpoint map entries in insertion order [reaper, spaceman, freequeue, freequeue]; Apple nx_checkpoint_load_data expects entry i at data_area_start+i. Sorting all CPM blocks by cpm_paddr makes the addresses contiguous and preserves the 199-entry file tree.",
+    "next": "Test 50 uses the CPM-sorted seed e5ee99e6... with the same Test 49 diagnostic kernel. If Apple APFS accepts it, disk4 should mount with 65536 blocks and boot should proceed to launchd."
+  },
+  "next_step": "Boot Test 50 (boot image built from the CPM-sorted seed) and check whether disk4 finds a valid checkpoint and mounts with 65536 blocks.",
+  "partition_writes": "none (fastboot boot only)",
+  "evidence_dir": "/mnt/c/ios27/work/migration-k60/evidence/stage0-ios27-12spro-20270102-49",
+  "artifact_dir": "/mnt/c/ios27/work/migration-k60/artifacts/unicorn-ios27-12spro-20270102-usblog-early"
+}

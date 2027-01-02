@@ -1,0 +1,27 @@
+--- a/osfmk/arm/arm_init.c
++++ b/osfmk/arm/arm_init.c
+@@ -195,10 +195,10 @@
+ k60_prevlog_dump(void)
+ {
+ 	if (!k60_prevlog_valid) {
+-		kprintf("K60PREV none (first boot after power cycle)\n");
++		printf("K60PREV none (first boot after power cycle)\n");
+ 		return;
+ 	}
+-	kprintf("K60PREV begin len=%u\n", k60_prevlog_len);
++	printf("K60PREV begin len=%u\n", k60_prevlog_len);
+ 	uint32_t off = 0;
+ 	while (off < k60_prevlog_len) {
+ 		char line[125];
+@@ -217,9 +217,9 @@
+ 			}
+ 		}
+ 		line[n] = 0;
+-		kprintf("K60PREV %s", line);
++		printf("K60PREV %s", line);
+ 	}
+-	kprintf("K60PREV end\n");
++	printf("K60PREV end\n");
+ }
+ 
+ int

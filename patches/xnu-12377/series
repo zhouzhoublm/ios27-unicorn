@@ -479,3 +479,16 @@ armcpu-sleep-hook.patch
 # behind k60_entitlement_allow=1, so runningboardd/UserEventAgent do not abort on EPERM.
 # Test 45, kernel-only.
 0644-12spro-entitlement-allow-list.patch
+
+# 12S Pro bring-up diagnostic: replay the previous boot ramoops tail through the new
+# USB log channel before starting the worker, to recover early failures that die before
+# k60_usblog_start (Test 47, kernel-only). Reads the ring before arm_init clears it.
+0645-12spro-prevlog-replay-27.patch
+
+# 12S Pro bring-up diagnostic: the 0645 prevlog dump used kprintf, whose messages are not
+# mirrored into the K60 USBLOG ramoops console; use printf for the replay (Test 48).
+0646-12spro-prevlog-printf.patch
+
+# 12S Pro bring-up diagnostic: k60_usblog_start is called early from SourceStorage
+# (Test 49) and later from bsd_init; make the worker launch one-shot.
+0647-12spro-usblog-start-once.patch

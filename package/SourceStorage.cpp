@@ -20,6 +20,7 @@ extern "C" IOService *native_ufs_source_create(void);
 extern "C" IOService *native_keyevents_allocate(void) __attribute__((weak_import));
 extern "C" bool native_aks_state_enabled(void) __attribute__((weak_import));
 extern "C" bool native_source_root_policies_load(void);
+extern "C" void k60_usblog_start(void);
 // NativeUfs records how far root start got and the last soft-failure reason.
 extern "C" volatile uint32_t native_ufs_root_step;
 extern "C" const char *volatile native_ufs_root_failure;
@@ -266,7 +267,10 @@ static void start_data_disk(IOService *provider)
     IOService *disk = OSDynamicCast(IOService, OSMetaClass::allocClassWithName("NativeRamBlock"));
     if (!disk) panic("SourceStorage: cannot allocate the Data disk");
     const char *step = !disk->init() ? "init" : !disk->attach(provider) ? "attach" : !disk->start(provider) ? "start" : nullptr;
-    if (step) panic("SourceStorage: Data disk %s failed", step);
+    if (step) {
+        printf("SourceStorage: T49 Data disk %s failed; continuing without panic\n", step);
+        return;
+    }
     printf("SourceStorage: Data disk started\n");
 }
 
@@ -345,6 +349,12 @@ extern "C" void native_source_storage_start(void)
         return;
     }
     printf("SourceStorage: UFS started through public IOStorageFamily interface\n");
+    /* T49 diagnostic: start USBLOG before the potentially failing Data-disk
+     * probe. UFS has already configured the Apps SMMU above. */
+    printf("SourceStorage: T49 early USBLOG start\n");
+    k60_usblog_start();
+    IOSleep(30000);
+    printf("SourceStorage: T49 early USBLOG wait done; starting Data disk probe\n");
     start_data_disk(platformProvider ? platformProvider : provider);
     start_keystore_service(platformProvider ? platformProvider : provider);
     if (ufsProvider) ufsProvider->release();

@@ -1,0 +1,291 @@
+{
+  "date": "2027-01-02",
+  "artifact": "unicorn-ios27-12spro-20270102-cpm-sorted",
+  "test": 50,
+  "purpose": "Test 50: boot the Test 49 early-USBLOG diagnostic kernel with a 256 MiB OwnerData seed whose four APFS checkpoint-map blocks have been sorted by cpm_paddr and re-checksummed, to test whether Apple APFS accepts the volume.",
+  "build": {
+    "kernel_reused_from_test": 49,
+    "kernel_prepatch_sha256": "3a8aee9fba603399d5ccad50b4cac92750d4225c14249a7e0afa49e1a73a6ff6",
+    "kernel_patched_sha256": "feda42a0f176a9320b776ac8cebc2bbd23896bbee2e861cc6419c90441620c79",
+    "payload_sha256": "9a31c97eb91d7798fb705943c76de28dabd450cec2bd6feb2dcf1cbb688e24cb",
+    "payload_kernel_sha256": "b9c00bc4d619937bdcb598b5850293a97a388ae9d65fa7012ff5d7cb387fedfb",
+    "boot_sha256": "15f4faadba281977722ae4355ebbdbcdaf04b0b414912bd778ed4eb2c4228767",
+    "boot_bytes": 201924608,
+    "payload_bytes": 201326592,
+    "data_ramdisk_sha256": "c25a4511f2a5904a1b8c28ff06bbea56e5565c84081418b628ec34e34514d631",
+    "fresh_map_sha256": "0fd55dc2af8db40b54894c5b6ff8809f421a955ac78bdd4929a35e0d0ee58365",
+    "merged_map_sha256": "91916bcc1bd2e175ffd4e0384ce948eeb77e22558699e7590a35ed02f25b3283",
+    "amfi_exec_branch": "0xfffffff00b0d959c",
+    "root_policies_sha256": "9d261ba8c9b37c71336e3eb25b8f3883a9faa9cc5e871821a2dfb9260dd71d8c",
+    "os_image_sha256": "8b09c57deeaec46cf70fce072478c6efd0169ea486d9ac64faa756f1f6e90d25",
+    "launchd_ios_sha256": "17beb20e541b8a278e1d2b545d4208842163c964a52e9e98c16ddea8757f4f6f",
+    "userdata_sha256": "f6bcb5187cffc5cb0fdbf7a2d10b83e2ce464b1ec9fe392e77b0ba5ebbc04734",
+    "userdata_bytes": 18975031296,
+    "references_kernelcache_sha256": "fa07057bf34f33af1ec26681ad0c87c13e5aaa548a300740eddb0e92876e5f95",
+    "reference_kernel_sha256": "71d351ceaa0d032f9c554195278e58a35ee3983a9876fde39987af225e1ddc05",
+    "kernel_args": "-v debug=0x14e kt_fixed_zones=120 -no_slto_panic ml-timeout-sched-preemption=0 sched_preemption_disable_debug_mode=0 use_contiguous_hint=0 amfi_get_out_of_my_way=1 cs_enforcement_disable=1 cs_library_val_enable=0 dyld_flags=0x200008 launchd_unsecure_cache=1 launchd_log_serial=1 -uketextconsole -ukedeferredconsole native-source-storage=1 sheng-aks=1 sheng-no-lc=1 owner-dataprotect=1 no-effaceable-storage=1 k60_usblog=2 k60_console_export=1 k60_fontscale=3 sheng-exc-name=SpringBoard,backboardd,devicerecoverytool,mobileactivationd,logd,runningboardd,UserEventAgent oslog_stream_size=131072 k60_entitlement_allow=1 k60_root_partition=userdata"
+  },
+  "seed_fix": {
+    "problem_from_test_49": "Apple nx_checkpoint_load_data:398 rejected disk4 with four unexpected checkpoint map entry addresses; for xid 4 actual spaceman address 0x50 vs expected 0x4e, with the same +2 mismatch for xids 3,2,1. All four checkpoints failed to load and nx_mount reported no valid checkpoint.",
+    "cpm_analysis": "Apple CPM entries are in ascending data-area address order. mkapfs/Linux-APFS wrote each checkpoint map in insertion order [reaper, spaceman, freequeue, freequeue] with paddrs [start, start+3, start+1, start+2]. Apple expects entry i at data_area_start+i.",
+    "fix": "For each valid CPM block (blocks 1,3,5,7), the 4 x 40-byte mapping entries were sorted by cpm_paddr; then the CPM object Fletcher-64 checksum was recomputed. No object, B-tree data, file content, or container superblock fields were changed.",
+    "validation": "Only blocks 1,3,5,7 differ between the unsorted and sorted raw images. apfsck exits 0. The 199-entry file tree (162 dirs, 36 files, 1 symlink) is identical: missing 0, extra 0, different 0, parser errors 0. Container parse sees OwnerData, xid 4, 4 checkpoints. The sorted raw seed is e5ee99e6...; packed DBRDISK1 is c25a4511... (1,015,952 B). The repo seed was restored to 32 MiB 5fd2f356... after payload build.",
+    "sort_log": "sort-cpm-test50.log",
+    "compare_log": "compare-cpm-sorted-seed.log",
+    "block_diff": "differing_blocks 4 [1, 3, 5, 7]"
+  },
+  "seeds": {
+    "unsorted_raw_sha256": "7200fdd45e61bd487e43739c559279134a34a2bcc5764fbbd071898261a55cdf",
+    "sorted_raw_sha256": "e5ee99e61ad64f2287e24b2c73f65636dafe1fdf8f6daf71e92c5093ed710b9c",
+    "sorted_packed_sha256": "c25a4511f2a5904a1b8c28ff06bbea56e5565c84081418b628ec34e34514d631",
+    "sorted_packed_bytes": 1015952,
+    "logical_bytes": 268435456,
+    "original_32m_sha256": "5fd2f3566e989d11cde74289151888392615a4771e5b616ff5e98ca3b24ffc03",
+    "restored_repo_seed_sha256": "5fd2f3566e989d11cde74289151888392615a4771e5b616ff5e98ca3b24ffc03"
+  },
+  "test50_result": {
+    "verdict": "PASS: CPM-sorted 256 MiB OwnerData seed accepted by Apple APFS and mounted; launchd stable; ENOSPC storm largely eliminated; independent userland crash loops remain",
+    "boot": {
+      "image": "C:\\ios27\\work\\migration-k60\\artifacts\\unicorn-ios27-12spro-20270102-cpm-sorted\\boot.img",
+      "imageSha256": "15F4FAADBA281977722AE4355EBBDBCDAF04B0B414912BD778ED4EB2C4228767",
+      "serial": "5f6d7677",
+      "startedAt": "2027-01-02T16:06:29.2155432+08:00",
+      "captureArmed": true,
+      "bootAccepted": true,
+      "bootExitCode": 0,
+      "returnedToFastboot": false,
+      "error": null,
+      "finishedAt": "2027-01-02T16:14:40.1258496+08:00",
+      "bootClaimBusy": false,
+      "actor": "unicorn-migration"
+    },
+    "capture": {
+      "state": "captured",
+      "complete": true,
+      "bytes": 1204947,
+      "log": "C:\\ios27\\work\\migration-k60\\evidence\\stage0-ios27-12spro-20270102-50\\console.log",
+      "logSha256": "5CBA08261C51EF59EB0811210FD89A2CBFF8BB8859A5E99277B71B4E4D6A2E56",
+      "portSeen": true,
+      "portOpened": true,
+      "openErrors": 0,
+      "lastError": null,
+      "stopReason": "budget",
+      "panicMarker": null,
+      "resetMarker": null,
+      "reopenCount": 0,
+      "lastDataAt": "2027-01-02T16:12:51.0057455+08:00",
+      "startedAt": "2027-01-02T16:06:31.0131058+08:00",
+      "finishedAt": "2027-01-02T16:14:39.8756502+08:00",
+      "pid": 30108
+    },
+    "markers": {
+      "K60ENT allow-list active": 1,
+      "Firehose configured": 1,
+      "illegal firehose configuration": 0,
+      "T49 early USBLOG start": 1,
+      "T49 NativeRamBlock: start OK": 1,
+      "T49 NativeRamBlock page-table": 1,
+      "T49 Data disk failed": 0,
+      "SourceStorage: Data disk started": 1,
+      "OwnerData": 2,
+      "mount-complete volume OwnerData": 1,
+      "disk4 block count 65536": 1,
+      "K60 USBLOG: worker entry": 1,
+      "K60PREV none": 1,
+      "ENOSPC": 1,
+      "K60-SPAWN": 547,
+      "K60-SPAWN pid=1 /usr/libexec/xpcproxy": 270,
+      "K60-SPAWN SpringBoard": 1,
+      "internal event: SPAWNED": 261,
+      "internal event: EXITED": 142,
+      "internal event: SOURCE_ATTACH": 263,
+      "internal event: INIT": 262,
+      "service state: running": 262,
+      "Process[": 2,
+      "has crashed": 36,
+      "crashed: logd": 0,
+      "sheng-exc: logd": 0,
+      "Error setting low space io policy": 0,
+      "rebooting due to critical process crashes": 0,
+      "committing to system shutdown": 0,
+      "Rebooting to device recovery environment": 0,
+      "pid 1 exited": 0,
+      "underflow of service activation count": 0,
+      "Unable to create stdout directory": 0,
+      "Unable to open stdout path": 0,
+      "assertion failed": 1,
+      "panic-on-crash": 0
+    },
+    "key_line_numbers": {
+      "SourceStorage: T49 early USBLOG start": 193,
+      "T49 NativeRamBlock: start OK": 333,
+      "SourceStorage: Data disk started": 340,
+      "K60ENT allow-list active": 366,
+      "disk5s1 mounting volume OwnerData": 402,
+      "mount-complete volume OwnerData": 406,
+      "ENOSPC": 12094,
+      "K60 USBLOG: worker entry": 195,
+      "K60PREV none": 194,
+      "T49 early USBLOG wait done": 328,
+      "T49 NativeRamBlock: sparse logical=": 331
+    },
+    "running": {
+      "raw_running_lines": 262,
+      "parsed_running_events": 229,
+      "parsed_unique_labels": 158,
+      "springboard_running_lines": [
+        1985
+      ],
+      "backboardd_running_lines": [
+        2113
+      ]
+    },
+    "exited_top": [
+      [
+        "system/com.apple.containermanagerd.system",
+        12
+      ],
+      [
+        "user/501/com.apple.MobileFileIntegrity",
+        10
+      ],
+      [
+        "user/501/com.apple.containermanagerd",
+        10
+      ],
+      [
+        "user/501/com.apple.mobile.lockdown",
+        9
+      ],
+      [
+        "user/501/com.apple.UserEventAgent-System",
+        8
+      ],
+      [
+        "user/501/com.apple.biomed",
+        7
+      ],
+      [
+        "user/501/com.apple.powerexceptionsd",
+        6
+      ],
+      [
+        "user/501/com.apple.dmd",
+        5
+      ],
+      [
+        "user/501/com.apple.lsd",
+        4
+      ],
+      [
+        "user/501/com.apple.datamigrator",
+        2
+      ],
+      [
+        "user/501/com.apple.pluginkit.pkd",
+        2
+      ],
+      [
+        "user/501/com.apple.security.cloudkeychainproxy3",
+        2
+      ],
+      [
+        "system/com.apple.iomfb_fdr_loader",
+        1
+      ],
+      [
+        "user/501/com.apple.peakpowermanagerd",
+        1
+      ],
+      [
+        "user/501/com.apple.DumpPanic",
+        1
+      ]
+    ],
+    "user_event_agent": {
+      "exception_pids": [
+        26,
+        115,
+        162,
+        185,
+        193,
+        216,
+        230,
+        244,
+        258,
+        270,
+        281
+      ],
+      "alarm_plugin_trace_path_instances": 22,
+      "user_event_exception_lines": 23,
+      "first_alarm_plugin_crash_line": 2819,
+      "alarm_plugin": "/System/Library/UserEventPlugins/com.apple.alarm.plugin/com.apple.alarm",
+      "trap_offset": "0x26d0",
+      "exception_forms": [
+        "type=0x6 code=0x1",
+        "type=0xa code=0x5600001"
+      ],
+      "system_label_exits": 8,
+      "note": "The same alarm-plugin trap seen in Test 45 persists with 256 MiB OwnerData. Plugin crash traces carry off=0x26d0; the first UserEventAgent crash is at pid 26."
+    },
+    "enospc_detail": {
+      "count": 1,
+      "first_line": 12094,
+      "first_message": "fs_tx_enter_internal:28010: disk5s1 analyticsd: ENOSPC: ttype INSERT (r 7 d 1 tx 0) blocks 164 free 1451 txn 129 # 1 th 1310 rr 0 sh 152 fq 274 lim 1 0 freeup 0 wait 0 er 0",
+      "note": "Only one ENOSPC in this capture, at L12094 with free 1451 blocks; Test 45 had 674 ENOSPC lines with free blocks below 100. The 256 MiB volume is still nearly full at the end."
+    },
+    "comparison_to_test45": {
+      "test45_ENOSPC": 674,
+      "test50_ENOSPC": 1,
+      "test45_UserEventAgent-System_exits": 13,
+      "test50_UserEventAgent-System_exits": 8,
+      "test45_lsd_exits": 7,
+      "test50_lsd_exits": 4,
+      "test45_containermanagerd_exits": 20,
+      "test50_containermanagerd_exits": 10,
+      "test45_containermanagerd_system_exits": 19,
+      "test50_containermanagerd_system_exits": 12,
+      "test45_MobileFileIntegrity_exits": 14,
+      "test50_MobileFileIntegrity_exits": 10,
+      "test45_mobile_lockdown_exits": 10,
+      "test50_mobile_lockdown_exits": 9,
+      "test45_biomed_exits": 9,
+      "test50_biomed_exits": 7,
+      "test45_K60-SPAWN": 640,
+      "test50_K60-SPAWN": 547,
+      "test45_xpcproxy_spawns": 315,
+      "test50_xpcproxy_spawns": 270,
+      "test45_running_lines": 317,
+      "test50_running_lines": 262,
+      "test45_EXITED_events": 191,
+      "test50_EXITED_events": 142,
+      "test45_Process_crash_lines": 3,
+      "test50_Process_crash_lines": 2,
+      "test45_has_crashed": 45,
+      "test50_has_crashed": 36,
+      "note": "Test 50 used the Test 49 diagnostic kernel (early USBLOG plus 30 s wait) and reached userland later in the fixed 360 s capture window, so raw event totals are not directly comparable. The ENOSPC reduction and persistence of the alarm-plugin exception at the same plugin offset are the robust comparisons."
+    }
+  },
+  "findings": {
+    "seed_fix_confirmed": "Test 50 uses the CPM-sorted 256 MiB raw seed e5ee99e6... packed as c25a4511.... Apple APFS accepted disk4: L337 checkpoint search largest xid 4, best xid 4 @ 7; L339 stable checkpoint indices desc 6 data 12; L340 SourceStorage Data disk started; L402 disk5s1 mounting volume OwnerData; L406 mount-complete volume OwnerData.",
+    "native_ramblock_and_blocks": "NativeRamBlock start OK for logical 268435456 with 65536 blocks; Apple APFS reports disk4 block count 65536. The Data volume is 256 MiB.",
+    "enospc_improves": "ENOSPC drops from 674 in Test 45 to 1 in Test 50. Boot progresses through Pong init writable Data ready and into launchd userland with service spawning (K60-SPAWN 547, SPAWNED 261, running lines 262). The one remaining ENOSPC is at L12094 (free 1451 blocks), so 256 MiB is near its limit by capture end and a larger seed may be useful for long uptime.",
+    "system_stable": "launchd stays alive: pid 1 exited 0, no critical-process reboot, no shutdown/recovery reboot, logd zero crashes, K60ENT allow-list active, firehose valid. SpringBoard reaches running at L1985 and backboardd at L2113.",
+    "remaining_service_crashes": "UserEventAgent-System still crash-loops loading the com.apple.alarm plugin at plugin+0x26d0 (9 UserEventAgent PIDs observed with exception traces, 8 EXITED label events). lsd exits 4, containermanagerd 10, containermanagerd.system 12, MobileFileIntegrity 10, mobile.lockdown 9, biomed 7. Process crash lines are lockdownd and pkd. These persist despite the ENOSPC storm being largely removed, so they are not explained by Data exhaustion alone.",
+    "kernel_diagnostic": "Test 50 reused the Test 49 diagnostic kernel (early USBLOG in SourceStorage, 30 s wait, Data-disk soft-fail, prevlog, NativeRamBlock printf instrumentation). It is not a clean final kernel; a clean validation test should be done after the remaining userland issues are addressed.",
+    "next_target": "Investigate the com.apple.alarm plugin trap at file offset 0x26d0 (offline disassembly of the plugin and caller context), and the lsd/containermanagerd/amfid/lockdown crash loops. Consider increasing the sorted Data seed to 512 MiB for headroom. A clean kernel with the sorted seed is still needed."
+  },
+  "caveats": [
+    "Test 50 used the Test 49 diagnostic kernel and a fixed 360 s capture window, so its userland runtime was shorter than Test 45.",
+    "Data volume free space is only 1451 blocks at the end and one ENOSPC event remains; 256 MiB is the current limit, not a long-term capacity solution.",
+    "The alarm-plugin trap and other service exits persist; they need independent investigation."
+  ],
+  "next_step": "Investigate the com.apple.alarm plugin trap at file offset 0x26d0 (offline disassembly of the plugin and caller context), and the lsd/containermanagerd/amfid/lockdown crash loops. Consider increasing the sorted Data seed to 512 MiB for headroom. A clean kernel with the sorted seed is still needed.",
+  "unchanged_from_test35": {
+    "os_image_sha256": "8b09c57deeaec46cf70fce072478c6efd0169ea486d9ac64faa756f1f6e90d25",
+    "launchd_ios_sha256": "17beb20e541b8a278e1d2b545d4208842163c964a52e9e98c16ddea8757f4f6f",
+    "userdata_sha256": "f6bcb5187cffc5cb0fdbf7a2d10b83e2ce464b1ec9fe392e77b0ba5ebbc04734",
+    "root_policies_sha256": "9d261ba8c9b37c71336e3eb25b8f3883a9faa9cc5e871821a2dfb9260dd71d8c"
+  },
+  "partition_writes": "none (fastboot boot only)"
+}

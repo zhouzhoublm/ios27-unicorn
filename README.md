@@ -3,13 +3,14 @@
 > **这是 Xiaomi 12S Pro（unicorn，SM8475）的 iOS 27.0.1 / 24A446 迁移工作树**，
 > 以 K60 mainline 为基线。当前进度、测试证据和下一步见
 > [`docs/12spro/README.md`](docs/12spro/README.md)。
-> 截至 Test 45（2027-01-02）：real libfirehose_kernel 使 logd 稳定；0644 的
-> 两项 entitlement allow-list 消除了 low-space iopolicy 造成的 critical-process
-> 重启，launchd 全程存活。当前主要阻塞是 32 MiB OwnerData 卷已满（ENOSPC 674），
-> UserEventAgent alarm 插件、lsd 等服务持续重启循环。Test 35 之后所有测试均为
-> 不写分区的 `fastboot boot`（42/43 仅 payload，45 仅内核），userdata 仍是 Test 35
-> 基线；Unicorn 显示、FTS 触摸、GPU/DPU、电池和 BT/WiFi 等硬件层尚未移植。
-> 下方 K60 主线状态是上游说明，不代表 12S Pro 的硬件现状。
+> 截至 Test 50（2027-01-02）：256 MiB OwnerData seed 的 checkpoint map 条目按地址排序后
+> 被 Apple APFS 接受，`OwnerData` 挂载成功（65,536 × 4 KiB）；ENOSPC 从 Test 45 的
+> 674 降到 1，launchd 全程存活。UserEventAgent 的 com.apple.alarm 插件仍以
+> `+0x26d0` 陷阱循环（至少 11 个 PID 出现异常记录），lsd、containermanagerd、
+> MobileFileIntegrity 等服务仍退出；256 MiB 卷尾段仅剩 1,451 空闲块。Test 35 之后
+> 所有测试仍为不写分区的 `fastboot boot`，userdata 仍是 Test 35 基线；Unicorn 显示、
+> FTS 触摸、GPU/DPU、电池和 BT/WiFi 等硬件层尚未移植。下方 K60 主线状态是上游
+> 说明，不代表 12S Pro 的硬件现状。
 
 Redmi K60（代号 **mondrian**，高通 **SM8475**）的 UniXNU 设备支持仓库。
 

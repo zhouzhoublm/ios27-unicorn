@@ -1,0 +1,160 @@
+{
+  "run": "stage0-ios27-12spro-20270102-48",
+  "date": "2027-01-02",
+  "test": 48,
+  "verdict": "PASS (printf prevlog output is captured); PREVIOUS RING NOT RECOVERED AFTER MANUAL RESET",
+  "build": {
+    "kernel_prepatch_sha256": "b7cdc472903b0255775df67afabe3efa38d8e2cfb6463299d7844a59ef74a598",
+    "kernel_patched_sha256": "7ee6d574fd727a32a4db8e2950ab2cbebfa7a2e5f0b2184b0142b900827c682f",
+    "payload_sha256": "696d86e01c45270dde57d6e6905734db64e5c46048daae189976f669c833abb8",
+    "boot_sha256": "3ae7b317ebf84cda10e505ce73dacf9fa6b44e78af9175739d33a281c81ad15c",
+    "native_firstbuild_sha256": "ca9c1158e41a9c2b29502e7ddcb2e97c6beb734ee0dbee3dcb0458f26f19ece8",
+    "fresh_map_sha256": "f929a19928ad754c5074be8dea35e62eacd6015f593011d3410524ddf4f5fb56",
+    "merged_map_sha256": "266a8a9939ff7a383a828b11724bba1cbe2f8fd44a46031c0bd4420427fa288f",
+    "amfi_exec_branch": "0xfffffff00b0d959c",
+    "data_seed": "Test 45 32 MiB packed seed, encoded SHA-256 bc57bd1d157558be59aed53b8f357daf5b5a70b318b955e347bd4b772785b31e"
+  },
+  "boot": {
+    "image": "C:\\ios27\\work\\migration-k60\\artifacts\\unicorn-ios27-12spro-20270102-prevlog-printf\\boot.img",
+    "imageSha256": "3AE7B317EBF84CDA10E505CE73DACF9FA6B44E78AF9175739D33A281C81AD15C",
+    "serial": "5f6d7677",
+    "startedAt": "2027-01-02T15:16:18.6120049+08:00",
+    "captureArmed": true,
+    "bootAccepted": true,
+    "bootExitCode": 0,
+    "returnedToFastboot": false,
+    "error": null,
+    "finishedAt": "2027-01-02T15:23:30.0043725+08:00",
+    "bootClaimBusy": false,
+    "actor": "unicorn-migration"
+  },
+  "capture": {
+    "state": "captured-budget-complete",
+    "complete": true,
+    "bytes": 1908027,
+    "log": "C:\\ios27\\work\\migration-k60\\evidence\\stage0-ios27-12spro-20270102-48\\console.log",
+    "logSha256": "2B81FB3C202CB6BF5B6543970170A85B72443B3900AE959BADBF23A6E1EE88E8",
+    "portSeen": true,
+    "portOpened": true,
+    "openErrors": 0,
+    "lastError": null,
+    "stopReason": "budget",
+    "panicMarker": null,
+    "resetMarker": null,
+    "reopenCount": 0,
+    "lastDataAt": "2027-01-02T15:23:29.3896856+08:00",
+    "startedAt": "2027-01-02T15:16:20.3234812+08:00",
+    "finishedAt": "2027-01-02T15:23:29.6294788+08:00",
+    "pid": 26896
+  },
+  "log": {
+    "bytes": 1908027,
+    "lines": 19192,
+    "sha256": "2b81fb3c202cb6bf5b6543970170a85b72443b3900ae959badbf23a6e1ee88e8",
+    "path": "/mnt/c/ios27/work/migration-k60/evidence/stage0-ios27-12spro-20270102-48/console.log"
+  },
+  "markers": {
+    "K60PREV": 1,
+    "K60PREV begin": 0,
+    "K60PREV none": 1,
+    "K60PREV end": 0,
+    "pong-ramoops": 0,
+    "K60ENT allow-list active": 1,
+    "SourceStorage: Data disk started": 1,
+    "K60 USBLOG: worker entry": 1,
+    "K60 USBLOG: running (DSTS": 1,
+    "Firehose configured: 16 chunks, 8 io pages": 1,
+    "illegal firehose configuration": 0,
+    "Error setting low space io policy": 0,
+    "rebooting due to critical process crashes": 0,
+    "committing to system shutdown": 0,
+    "Rebooting to device recovery environment": 0,
+    "pid 1 exited": 0,
+    "crashed: logd": 0,
+    "sheng-exc: logd": 0,
+    "logd_helper": 189,
+    "ENOSPC": 483,
+    "K60-SPAWN": 698,
+    "internal event: SPAWNED": 345,
+    "internal event: EXITED": 214,
+    "service state: running": 344,
+    "Process[": 2,
+    "has crashed": 45
+  },
+  "key_line_numbers": {
+    "K60PREV none": 200,
+    "K60PREV": 200,
+    "K60ENT allow-list active": 226,
+    "SourceStorage: Data disk started": 193,
+    "K60 USBLOG: worker entry": 201,
+    "K60 USBLOG: running (DSTS": 270,
+    "pong-ramoops": null
+  },
+  "running": {
+    "raw_running_lines": 344,
+    "parsed_running_events": 318,
+    "parsed_unique_labels": 186,
+    "springboard_running_lines": [
+      1960,
+      14013
+    ],
+    "backboardd_running_lines": [
+      2220,
+      11590,
+      14054
+    ]
+  },
+  "exited_top": [
+    [
+      "user/501/com.apple.containermanagerd",
+      21
+    ],
+    [
+      "user/501/com.apple.MobileFileIntegrity",
+      19
+    ],
+    [
+      "system/com.apple.containermanagerd.system",
+      18
+    ],
+    [
+      "user/501/com.apple.biomed",
+      14
+    ],
+    [
+      "user/501/com.apple.mobile.lockdown",
+      13
+    ],
+    [
+      "user/501/com.apple.UserEventAgent-System",
+      11
+    ],
+    [
+      "user/501/com.apple.powerexceptionsd",
+      9
+    ],
+    [
+      "user/501/com.apple.lsd",
+      7
+    ],
+    [
+      "user/501/com.apple.security.cloudkeychainproxy3",
+      6
+    ],
+    [
+      "user/501/com.apple.datamigrator",
+      5
+    ]
+  ],
+  "findings": {
+    "prevlog_output_works": "Test 48 proves the 0646 printf change works: the line \"K60PREV none (first boot after power cycle)\" is present at L200, immediately before the K60 USBLOG worker entry now at L201. This is the first visible K60PREV output in the bring-up.",
+    "previous_ring_lost": "The prevlog helper found no valid previous ramoops ring (K60PREV none). Test 47 had booted normally with a valid ring. The user long-pressed Power+Volume Down to return the device from Test 47 COM4 to fastboot before Test 48; the intervening manual reset left no valid previous ring, so the ring does not survive that reset path.",
+    "implication_for_test46": "The two serial-less Test 46 attempts cannot be recovered by booting a known-good prevlog kernel after a manual return to fastboot. The Test 46 early log is effectively lost. A new diagnostic must observe the 256 MiB failure during the same boot instead of relying on ramoops persistence across a reset.",
+    "normal_boot": "Test 48 otherwise boots with the known-good 32 MiB seed. K60ENT allow-list active, SourceStorage Data disk started, firehose valid, logd has zero crashes, no critical reboot or pid-1 exit. The 32 MiB Data-volume churn remains (see markers/exited_top), as expected from Test 45.",
+    "next": "Test 49 adds an early k60_usblog_start call in SourceStorage after UFS SMMU setup and before the Data-disk probe, a 30-second wait for the host COM port, soft-fail instead of panic when the Data disk cannot start, and printf instrumentation at every failure point in the compiled NativeRamBlock::start(). Test 49 will be built with the 256 MiB seed to observe the failure live."
+  },
+  "next_step": "Test 49: early USBLOG in SourceStorage plus NativeRamBlock printf instrumentation and non-panicking Data-disk failure; rebuild with the 256 MiB seed and observe the failure on COM4 in the same boot.",
+  "partition_writes": "none (fastboot boot only)",
+  "evidence_dir": "/mnt/c/ios27/work/migration-k60/evidence/stage0-ios27-12spro-20270102-48",
+  "artifact_dir": "/mnt/c/ios27/work/migration-k60/artifacts/unicorn-ios27-12spro-20270102-prevlog-printf"
+}

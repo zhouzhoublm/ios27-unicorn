@@ -1,0 +1,19 @@
+--- a/bsd/dev/k60_usblog.c
++++ b/bsd/dev/k60_usblog.c
+@@ -1382,13 +1382,15 @@
+ k60_usblog_start(void)
+ {
+ 	thread_t thread;
++	static int launch_once;
+ 
+ 	if (k60_usblog_mode < 0) {
+ 		k60_usblog_mode = k60_usblog_arg();
+ 	}
+-	if (k60_usblog_mode < 2 || ud.started) {
++	if (k60_usblog_mode < 2 || ud.started || launch_once) {
+ 		return;
+ 	}
++	launch_once = 1;
+ 	/* 0645: surface the previous boot's ring before starting the worker. */
+ 	k60_prevlog_dump();
+ 	if (kernel_thread_start(ud_worker, NULL, &thread) == KERN_SUCCESS) {
