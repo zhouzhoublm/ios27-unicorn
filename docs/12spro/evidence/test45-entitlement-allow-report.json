@@ -1,0 +1,291 @@
+{
+  "date": "2027-01-02",
+  "artifact": "unicorn-ios27-12spro-20270102-entitlement-allow",
+  "purpose": "Test 45: opt-in allow-list for the two entitlements (low-space iopolicy and persona) that early daemons query; verify the runningboardd critical-process reboot is eliminated.",
+  "build": {
+    "kernel_prepatch_sha256": "9d12939e7145f1227d013a239d454040aad86118d8ac2fa496422d19f208bcca",
+    "kernel_patched_sha256": "c3e2e607cb013eb1692aa7f68c632500dbc3842d9d7900a8f9bcc5b9683bdbc4",
+    "payload_sha256": "8cb7d476c89410d21a7155f35c848ad63150b998dde7e9f2cac292819824f954",
+    "boot_sha256": "65e63d7ebbf0fd73922ccb80572de10250920daf45ed764633518f5787467a8f",
+    "native_sha256": "50efa2e488d4e7fb5601f0e285847535f1a450f935839e6ccb9cc9f4e991e976",
+    "fresh_map_sha256": "cdd557f410483ed5336769747cc958912fc1e5b0a0add1006ce6a5cdcdae02dc",
+    "merged_map_sha256": "c0da2dc260f602b06198246f2431448b02e376f400bc285f39b24f4e85429039",
+    "payload_kernel_sha256": "138916af915c2df153063862da49da345f7d56744a268c0d1eb2ad2ca8251075",
+    "root_policies_sha256": "9d261ba8c9b37c71336e3eb25b8f3883a9faa9cc5e871821a2dfb9260dd71d8c",
+    "amfi_exec_branch": "0xfffffff00b0d959c",
+    "os_image_sha256": "8b09c57deeaec46cf70fce072478c6efd0169ea486d9ac64faa756f1f6e90d25",
+    "os_hashtable_sha256": "35b90c4d7bf82c6a84b263c13e773db21638239f7cc04904635b4fd8b8378001",
+    "launchd_ios_sha256": "17beb20e541b8a278e1d2b545d4208842163c964a52e9e98c16ddea8757f4f6f",
+    "userdata_sha256": "f6bcb5187cffc5cb0fdbf7a2d10b83e2ce464b1ec9fe392e77b0ba5ebbc04734",
+    "userdata_bytes": 18975031296,
+    "references_kernelcache_sha256": "fa07057bf34f33af1ec26681ad0c87c13e5aaa548a300740eddb0e92876e5f95",
+    "reference_kernel_sha256": "71d351ceaa0d032f9c554195278e58a35ee3983a9876fde39987af225e1ddc05",
+    "firehose_kernel_library_sha256": "a3aeae5e1d1e74e5a90fc61e7bd5080e675dce19f7ef3aeffd06538d22a0da8a",
+    "firehose_source_sha256": "1d4d31c28ff4104da1551bf438d7076d20e69f55aa391412a581c336df07b6d8",
+    "firehose_object_sha256": "99005de0becfd96885e482360286f249d6e0282921902000e41822ac1655c6a6",
+    "kernel_args": "-v debug=0x14e kt_fixed_zones=120 -no_slto_panic ml-timeout-sched-preemption=0 sched_preemption_disable_debug_mode=0 use_contiguous_hint=0 amfi_get_out_of_my_way=1 cs_enforcement_disable=1 cs_library_val_enable=0 dyld_flags=0x200008 launchd_unsecure_cache=1 launchd_log_serial=1 -uketextconsole -ukedeferredconsole native-source-storage=1 sheng-aks=1 sheng-no-lc=1 owner-dataprotect=1 no-effaceable-storage=1 k60_usblog=2 k60_console_export=1 k60_fontscale=3 sheng-exc-name=SpringBoard,backboardd,devicerecoverytool,mobileactivationd,logd,runningboardd,UserEventAgent oslog_stream_size=131072 k60_entitlement_allow=1 k60_root_partition=userdata"
+  },
+  "changes": {
+    "kernel": "0644-12spro-entitlement-allow-list.patch adds an opt-in allow-list in IOTaskHasEntitlement() for only com.apple.private.vfs.allow-low-space-writes and com.apple.private.persona-mgmt, active when k60_entitlement_allow=1. Full kernel rebuild from all 0644 patches.",
+    "maps": "native 50efa2e4...; fresh-test45 cdd557f4... and merged-test45 c0da2dc2... generated, validated and applied to the profile.",
+    "amfi_payload_boot": "AMFI exec patch applied to stamped prepatch kernel 9d12939e... -> c3e2e607...; AMFI branch 0xfffffff00b0d959c. Payload kernel 138916af..., payload 8cb7d476..., boot 65e63d7e.... Boot args add k60_entitlement_allow=1 and add runningboardd,UserEventAgent to sheng-exc-name; oslog_stream_size=131072 retained.",
+    "os_userdata": "Unchanged Test 35 handlerfix OS 8b09c57d..., launchd.ios 17beb20e..., userdata f6bcb518....",
+    "result": "Entitlement allow-list fixes the low-space iopolicy crash and eliminates the critical reboot; Data ENOSPC now dominates."
+  },
+  "unchanged_from_test35": {
+    "os_image_sha256": "8b09c57deeaec46cf70fce072478c6efd0169ea486d9ac64faa756f1f6e90d25",
+    "launchd_ios_sha256": "17beb20e541b8a278e1d2b545d4208842163c964a52e9e98c16ddea8757f4f6f",
+    "userdata_sha256": "f6bcb5187cffc5cb0fdbf7a2d10b83e2ce464b1ec9fe392e77b0ba5ebbc04734",
+    "root_policies_sha256": "9d261ba8c9b37c71336e3eb25b8f3883a9faa9cc5e871821a2dfb9260dd71d8c",
+    "note": "Test 45 changed the kernel (0644 entitlement allow-list) and rebuilt payload/boot; OS/userdata remained unchanged Test 35. No partition was written."
+  },
+  "test45_result": {
+    "boot": {
+      "serial": "5f6d7677",
+      "image": "C:\\ios27\\work\\migration-k60\\artifacts\\unicorn-ios27-12spro-20270102-entitlement-allow\\boot.img",
+      "image_sha256": "65E63D7EBBF0FD73922CCB80572DE10250920DAF45ED764633518F5787467A8F",
+      "fastboot_boot_accepted": true,
+      "bootExitCode": 0,
+      "started_at": "2027-01-02T12:32:42.9609064+08:00",
+      "finished_at": "2027-01-02T12:40:42.7535168+08:00",
+      "returned_to_fastboot": false
+    },
+    "capture": {
+      "state": "captured",
+      "complete": true,
+      "bytes": 1825131,
+      "lines": 18195,
+      "line_count_note": "CR/LF-delimited text lines; 18,195 for this capture.",
+      "log": "C:\\ios27\\work\\migration-k60\\evidence\\stage0-ios27-12spro-20270102-45\\console.log",
+      "log_sha256": "1A5EF7DC67B6CE84A3263CEFAD60F083E2694607C1300FBD0FB81DE2E84C5245",
+      "stop_reason": "budget",
+      "open_errors": 0,
+      "last_data_at": "2027-01-02T12:39:52.5047836+08:00",
+      "started_at": "2027-01-02T12:32:44.8222231+08:00",
+      "finished_at": "2027-01-02T12:40:42.1788302+08:00",
+      "port_opened_at": "2027-01-02T12:33:53.9667774+08:00"
+    },
+    "log_counts": {
+      "K60ENT allow-list active": 1,
+      "OSLog stream configured": 1,
+      "Firehose configured: 16 chunks, 8 io pages": 1,
+      "illegal firehose configuration": 0,
+      "sheng-exc: logd": 0,
+      "BUG IN LIBDISPATCH": 0,
+      "crashed: logd": 0,
+      "Error setting low space io policy": 0,
+      "rebooting due to critical process crashes": 0,
+      "committing to system shutdown": 0,
+      "Rebooting to device recovery environment": 0,
+      "K60-DAEMONS:": 0,
+      "pid 1 exited": 0,
+      "underflow of service activation count": 0,
+      "Process[": 3,
+      "Too many corpses being created": 3,
+      "has crashed": 45,
+      "Unable to create stdout directory": 0,
+      "Unable to open stdout path": 0,
+      "Permission denied": 0,
+      "Service could not initialize": 0,
+      "xpcproxy exit(78)": 0,
+      "K60-SPAWN": 640,
+      "K60-SPAWN pid=1 /usr/libexec/xpcproxy": 315,
+      "K60-SPAWN pid=1 /System/Library/CoreServices/SpringBoard.app/SpringBoard": 1,
+      "SpringBoard": 22,
+      "backboardd": 59,
+      "logd": 326,
+      "logd_helper": 265,
+      "system/com.apple.logd": 22,
+      "runningboardd": 20,
+      "UserEventAgent": 461,
+      "lsd": 277,
+      "devicerecoverytool": 1,
+      "service state:": 1659,
+      "internal event:": 1506,
+      "internal event: SPAWNED": 314,
+      "internal event: EXITED": 191,
+      "internal event: SOURCE_ATTACH": 316,
+      "internal event: INIT": 314,
+      "service state: running": 317,
+      "assertion failed": 1,
+      "ENOSPC": 674,
+      "sheng-ubt": 356,
+      "panic-on-crash": 0,
+      "sheng-exc:": 762
+    },
+    "allow_list": {
+      "active_line": 225,
+      "message": "K60ENT allow-list active (amfi present)",
+      "low_space_iopolicy_errors": 0,
+      "entitlements_allow_listed": [
+        "com.apple.private.vfs.allow-low-space-writes",
+        "com.apple.private.persona-mgmt"
+      ],
+      "note": "The full miniamfi/XML entitlement parser was NOT enabled; only these two boolean entitlement checks are answered true behind the boot arg."
+    },
+    "critical_reboot": {
+      "present": false,
+      "low_space_errors": 0,
+      "critical_reboot_lines": 0,
+      "committing_to_shutdown_lines": 0,
+      "recovery_reboot_lines": 0,
+      "pid1_exited_lines": 0
+    },
+    "runningboardd": {
+      "first_running_line": 2196,
+      "low_space_exits": 0,
+      "note": "runningboardd is stable in this run; it is the service that triggered Test 44 critical reboot."
+    },
+    "user_event_agent": {
+      "initial_running_line": 2144,
+      "crash_exception_pids": [
+        26,
+        103,
+        139,
+        147,
+        157,
+        167,
+        184,
+        196,
+        208,
+        226,
+        240,
+        260,
+        282,
+        313
+      ],
+      "first_exception_line": 2313,
+      "first_alarm_plugin_line": 2374,
+      "alarm_plugin_path": "/System/Library/UserEventPlugins/com.apple.alarm.plugin/com.apple.alarm",
+      "alarm_plugin_trap_offset": "0x26d0",
+      "trap_instruction": "brk #1",
+      "exits": 13,
+      "note": "The initial instance reaches running, then successive instances trap loading the com.apple.alarm user-event plugin. This is a separate crash loop, likely worsened by Data exhaustion; check after Data capacity is fixed."
+    },
+    "lsd": {
+      "process_crash_line": 5132,
+      "exits": 7,
+      "note": "lsd crash-loops; no exception dump because lsd is not in the current sheng-exc-name list. Likely Data-related but unproven."
+    },
+    "springboard": {
+      "direct_spawn_line": 900,
+      "service_state_running_line": 1999,
+      "init_line": 2000,
+      "pid": 30
+    },
+    "backboardd": {
+      "service_state_running_line": 7268,
+      "restarted_running_pid": 181,
+      "crash_line": 7224,
+      "note": "backboardd pid 60 crashes once at L7224 and is respawned; the restarted instance (pid 181) reaches running at L7268."
+    },
+    "logd": {
+      "crashes": 0,
+      "firehose_valid": true,
+      "logd_helper_running_line": 2246,
+      "logd_init_line": 2158,
+      "logd_successfully_spawned_line": 2159,
+      "logd_service_state_running_line": null,
+      "note": "No sheng-exc/crashed logd lines. launchd marked logd successfully spawned at L2159 and logd writes to disk (ENOSPC lines are emitted for process logd), though no parseable service state: running line for logd was captured in this run."
+    },
+    "running_services": {
+      "state_running_lines": 317,
+      "parsed_running_events": 285,
+      "parsed_unique_labels": 172,
+      "logd_running_events": 0,
+      "note": "317 raw running lines include 32 without a parseable (label [pid]); 285 parseable events resolve to 172 unique labels. Logd has no parseable running line in this capture."
+    },
+    "exited_counts_top": [
+      {
+        "label": "user/501/com.apple.containermanagerd",
+        "count": 20
+      },
+      {
+        "label": "system/com.apple.containermanagerd.system",
+        "count": 19
+      },
+      {
+        "label": "user/501/com.apple.MobileFileIntegrity",
+        "count": 14
+      },
+      {
+        "label": "user/501/com.apple.UserEventAgent-System",
+        "count": 13
+      },
+      {
+        "label": "user/501/com.apple.mobile.lockdown",
+        "count": 10
+      },
+      {
+        "label": "user/501/com.apple.biomed",
+        "count": 9
+      },
+      {
+        "label": "user/501/com.apple.lsd",
+        "count": 7
+      },
+      {
+        "label": "user/501/com.apple.powerexceptionsd",
+        "count": 7
+      },
+      {
+        "label": "user/501/com.apple.security.cloudkeychainproxy3",
+        "count": 5
+      },
+      {
+        "label": "user/501/com.apple.pluginkit.pkd",
+        "count": 3
+      },
+      {
+        "label": "system/com.apple.deviceconfigurationd",
+        "count": 2
+      },
+      {
+        "label": "user/501/com.apple.webinspectord",
+        "count": 2
+      }
+    ],
+    "service_churn": {
+      "internal_event_exited": 191,
+      "parsed_exited_events": 169,
+      "has_crashed_messages": 45,
+      "top_exited": {
+        "user/501/com.apple.containermanagerd": 20,
+        "system/com.apple.containermanagerd.system": 19,
+        "user/501/com.apple.MobileFileIntegrity": 14,
+        "user/501/com.apple.UserEventAgent-System": 13,
+        "user/501/com.apple.mobile.lockdown": 10,
+        "user/501/com.apple.biomed": 9,
+        "user/501/com.apple.lsd": 7,
+        "user/501/com.apple.powerexceptionsd": 7
+      },
+      "note": "Most exits are service crashes/restarts, not logout; launchd never shuts down. ReportCrashService instances also appear in the EXITED counter."
+    },
+    "fatal_sequence": {
+      "assertion_line": 1056,
+      "assertion": "launchd.ios + 202956 (0x4), nonfatal",
+      "fatal_line": null,
+      "fatal": null,
+      "underflow_present": false
+    },
+    "filesystem_enospc": {
+      "lines": 674,
+      "first_enospc_line": 1833,
+      "data_volume": "disk5s1 OwnerData, 32 MiB in-memory APFS container (8192 x 4096-byte blocks)",
+      "min_free_blocks_seen": 91,
+      "note": "disk5 is the K60 32 MiB OwnerData seed; free blocks are below 100 at the end and logd, logd_helper, xpcproxy, wifid, usernotificationsd and others hit ENOSPC. This is the primary remaining userland blocker."
+    },
+    "findings": {
+      "entitlement_fix_works": "K60ENT allow-list active; zero low-space iopolicy EPERM; launchd no critical reboot; launchd alive at capture end.",
+      "firehose_still_ok": "No illegal firehose message; logd zero crashes; logd actually writes logs and contributes to ENOSPC.",
+      "data_blocker": "The 32 MiB OwnerData seed is exhausted: 674 ENOSPC lines, free blocks below 100, and widespread service crash/restart loops.",
+      "next_daemons": "UserEventAgent (alarm plugin at +0x26d0) and lsd crash loops must be rechecked after Data capacity is fixed; they may be secondary symptoms of ENOSPC.",
+      "hardware_layer": "Unicorn display/panel/DSI/backlight, FocalTech FTS touch, GPU/DPU/SMMU/clocks, keys, battery and BT/WiFi remain unported; no visible UI is claimed."
+    },
+    "verdict": "Test 45 proves the 0644 entitlement allow-list fixes the Test 44 critical-process reboot. The boot log has \"K60ENT allow-list active (amfi present)\" at L225; there are zero \"Error setting low space io policy\" lines, no critical-process reboot, no shutdown and no pid-1 exit. runningboardd reaches running at L2196 and does not exit; the initial UserEventAgent reaches running at L2144. Firehose remains valid and logd has zero crashes; logd actively writes logs, while launchd spawns 314 services and logs 317 running events (285 parseable over 172 unique labels), with SpringBoard running L1999/INIT L2000 and backboardd running L7268. However, the 32 MiB in-memory OwnerData volume is exhausted: ENOSPC appears 674 times and free blocks fall below 100. Services enter crash/restart loops: UserEventAgent-System exits 13 times because the com.apple.alarm user-event plugin traps at plugin+0x26d0 (brk #1); lsd exits 7 times; containermanagerd 20, containermanagerd.system 19, MobileFileIntegrity/amfid 14, mobile.lockdown 10, biomed 9; backboardd also crashes once at L7224 before returning to running at L7268. There are 3 Process[] crash lines, 45 launchd \"has crashed\" messages and 191 EXITED events. No critical reboot is triggered and the system is still alive at the capture end. The next blocker is Data capacity and the resulting service churn, not logd or iopolicy.",
+    "evidence": "C:\\ios27\\work\\migration-k60\\evidence\\stage0-ios27-12spro-20270102-45\\result.json"
+  },
+  "next_step": "Investigate increasing the in-memory OwnerData seed beyond 32 MiB (payload-only if possible; the build tool mentions seed-data-grow needing macOS hdiutil) or otherwise reducing Data writes. Then re-test to see whether UserEventAgent/lsd and the service churn settle. Any userdata rewrite would require fresh explicit user approval; no partition was written in Test 45.",
+  "caveats": "No partition was written. The entitlement allow-list fixed the low-space iopolicy critical reboot, but the 32 MiB OwnerData seed is exhausted and service crash loops (UserEventAgent alarm plugin, lsd and others) continue; visible UI hardware is still unported.",
+  "artifact_dir": "C:\\ios27\\work\\migration-k60\\artifacts\\unicorn-ios27-12spro-20270102-entitlement-allow"
+}

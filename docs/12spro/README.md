@@ -11,27 +11,34 @@
 [`UNIXNU-MONDRIAN-REVIEW.md`](UNIXNU-MONDRIAN-REVIEW.md)，
 本地清理记录在 [`CLEANUP-20270102.md`](CLEANUP-20270102.md)。
 
-## 当前结论（2027-01-02，Test 41）
+## 当前结论（2027-01-02，Test 45）
 
-- **测试方式**：全部为 kernel-only `fastboot boot`。Test 35 之后没有再次
-  写 userdata；当前设备基线仍是 Test 35 handlerfix（userdata SHA-256
-  `f6bcb518…`）。没有写 userdata 以外的任何分区。
-- **launchd**：Test 39–41 中全程存活，`pid 1 exited` 0、activation-count
-  underflow 0。
-- **SpringBoard**：pid 30，经 launchd 直接 spawn
-  （`.../SpringBoard.app/SpringBoard`）后到达 `service state: running`、
-  `INIT code=0`；**backboardd 也在 L2392 到达 running**。
-- **Test 41 关键计数**：`K60-MKDIRAT-DEV` 159（其中 `xpcproxy=1` 155）；
-  K60-SPAWN 183 / xpcproxy 83；80 SPAWNED、18 EXITED、83 SOURCE_ATTACH、
-  85 INIT；85 条 `service state: running` 解析出 63 个唯一标签
-  （除 logd 外 62 个服务，含 SpringBoard、backboardd、tccd、runningboardd）。
-  所有 stdout 错误均为 0：无 `Unable to create stdout directory`、
-  无 `Unable to open stdout path`、无 `Permission denied`、无
-  `Service could not initialize`。
-- **当前阻塞**：只有 `logd` 退出：连续 18 次 `SIGTRAP`
-  （`Process[110] crashed: logd. Too many corpses being created.`，L2961），
-  被 launchd 指数限速到 128 秒并启用 panic-on-crash。串口日志没有崩溃栈，
-  需要异常/backtrace 诊断后决定是修复 logd 的依赖还是采用其他验证路线。
+- **测试方式**：Test 35 之后所有测试均为不写分区的 `fastboot boot`；其中
+  42/43 为 payload-only，45 为 kernel-only。当前设备基线仍是 Test 35
+  handlerfix（userdata SHA-256 `f6bcb518…`）。没有写 userdata 以外的任何分区。
+- **launchd 与稳定性**：Test 45 中 launchd 全程存活（`pid 1 exited` 0、
+  underflow 0），无 critical-process reboot，系统在 360 秒采集结束仍正常运行。
+  Test 44 引入的真实 arm64e `libfirehose_kernel` 修复了 logd；Test 45 中 logd
+  零崩溃并持续写日志，`logd_helper` 在 L2246 到达 running。
+- **Test 45 关键改动**：`0644` 在 `IOTaskHasEntitlement()` 加入
+  `k60_entitlement_allow=1` 开关，仅放行
+  `com.apple.private.vfs.allow-low-space-writes` 和
+  `com.apple.private.persona-mgmt`。启动日志 L225 出现
+  `K60ENT allow-list active (amfi present)`，low-space iopolicy EPERM 为 0，
+  `runningboardd` 保持 running（L2196），不再触发 launchd critical reboot。
+- **当前主要阻塞（Data 容量）**：`OwnerData` 是 32 MiB 的内存 APFS 容器
+  （8192×4 KiB），已接近满；Test 45 有 674 次 ENOSPC，结束时空闲块低于 100。
+  服务因此反复崩溃/重启：UserEventAgent-System 退出 13 次，陷阱位于
+  `/System/Library/UserEventPlugins/com.apple.alarm.plugin/com.apple.alarm`
+  `+0x26d0`（`brk #1`）；lsd 退出 7 次；containermanagerd 20、
+  containermanagerd.system 19、MobileFileIntegrity/amfid 14、
+  mobile.lockdown 10、biomed 9。backboardd 在 L7224 崩溃一次后以 pid 181
+  在 L7268 重新 running。
+- **Test 45 关键计数**：314 SPAWNED、191 EXITED、316 SOURCE_ATTACH、
+  314 INIT、317 条 running 行（可解析 285 条、172 个唯一标签）；
+  SpringBoard 在 L1999 running（INIT L2000，直接 spawn L900）。
+  3 条 `Process[]` 崩溃（UserEventAgent ×2、lsd ×1）、45 条 `has crashed`；
+  仅 1 条非致命 assertion（+202956，L1056）。无 stdout 错误。
 - **尚未移植/验证的硬件层**：Unicorn 显示（panel/DSI/backlight）、
   FocalTech FTS 触摸、板级 GPU/DPU/SMMU/时钟、物理按键、电池、
   BT/WiFi、音频。K60 mainline 的硬件参数和驱动不能整体照搬到 12S Pro。
@@ -47,31 +54,37 @@
 | Test 39 | 0641：内核 disabled list 禁用 `com.apple.NFCUISceneService` | launchd 全程存活；SpringBoard 到达 running；TextInput.kbd 运行；369 次 xpcproxy stdout 目录 EROFS |
 | Test 40 | 0642：将 `mkdirat("/dev")` EEXIST 扩展到非 pid 1（xpcproxy） | stdout 目录错误 0；24 个服务 running；SpringBoard 保持 running；新出现 327 次 `open(/dev/console)` EACCES |
 | Test 41 | 0643：devfs console 节点 `0622 → 0666` | 所有 stdout 错误归零；SpringBoard 保持 running；backboardd 等 62 个非 logd 服务 running；只有 logd 连续 18 次 `SIGTRAP` 崩溃，launchd 仍存活 |
+| Test 42 | payload-only：`sheng-exc-name` 加入 logd | 捕获 logd `brk #1`；离线确认 libdispatch 报 `Unexpected kernel buffer size`；启动时 oslog stream 仅 8 KiB，下一步假设指向 oslog stream |
+| Test 43 | payload-only：`oslog_stream_size=131072` | stream 生效（L48）但 logd 仍崩；陷阱检查值为 0，指向 firehose `LOGBUFFERMAP`，排除 oslog stream 假设 |
+| Test 44 | 真实 arm64e `libfirehose_kernel`（替换五符号 stub） | logd 修复并稳定；UserEventAgent/runningboardd 因 low-space iopolicy EPERM 自杀，runningboardd 三次后 launchd 触发 critical reboot 到 recovery |
+| Test 45 | 0644：`k60_entitlement_allow=1` 两项 entitlement allow-list | critical reboot 消失、launchd 全程存活、logd 无崩溃；32 MiB OwnerData ENOSPC 674，UserEventAgent alarm 插件、lsd 等服务重启循环 |
 
 每项测试的哈希、计数、栈与完整 `result.json` 在
 [`evidence/`](evidence/README.md)，完整叙述在 [`STATUS.md`](STATUS.md)。
 
 ## 下一步
 
-1. **logd 崩溃诊断（下一 kernel-only 候选）**：先取得 logd 的
-   `SIGTRAP` 原因/backtrace（扩展 0608–0610 的异常转储到 logd，或其它
-   core/异常捕获路径），不要先盲目禁用 logd；同时核查 logd 依赖的
-   日志存储目录或 `/dev/oslog`。另可用一次受控的禁用 logd 实验判断其
-   是否为当前必经路径。
-2. **Unicorn 硬件栈**：SpringBoard/backboardd 与 62 个其它服务已 running，
-   但 Unicorn 显示（panel/DSI/backlight）、FocalTech FTS 触摸、板级
-   GPU/DPU/SMMU/时钟、按键、电池和 BT/WiFi 仍未移植；现在显示栈至少与
-   logd 同等重要，且不能整体照搬 K60 硬件参数/驱动。
-3. **文档正解（K60 pitfall #94，仍可选）**：从 launchd cache / 相关服务 plist
-   删除 `StandardOutPath`、`StandardErrorPath=/dev/console`，然后重建
-   OS manifest、root-policies 和 userdata。该路线需要再次只写 userdata 的
-   明确批准；离线已准备一个同尺寸的清理版 cache 候选（未写进 OS 镜像）。
+1. **Data 卷容量（当前首要阻塞）**：`disk5/OwnerData` 是 32 MiB 内存 APFS
+   seed；Test 45 已接近满，导致 674 次 ENOSPC 和广泛服务重启。下一步评估
+   增大 OwnerData seed（仓库已提到 `seed-data-grow` 需要 macOS `hdiutil`）
+   或减少 Data 写入。若改动 userdata 需重新获得明确批准；改 payload seed
+   可能只涉及 boot/payload。
+2. **崩溃循环**：在 Data 容量修复后复测 UserEventAgent-System（alarm 插件
+   `+0x26d0`）与 lsd；若仍崩，可把 lsd 加入 `sheng-exc-name` 获取异常栈。
+   backboardd 在 Test 45 也崩溃过一次（随后恢复）。
+3. **Unicorn 硬件栈**：显示（panel/DSI/backlight）、FocalTech FTS 触摸、
+   GPU/DPU/SMMU/时钟、按键、电池、BT/WiFi、音频尚未移植；没有可见桌面/UI
+   验证前不要声称已完成。
+4. **保留有效补丁**：保留 0640–0644 与真实 firehose 库；0639 仅为历史记录。
 
 ## 与上游的关系
 
 - `README.md` 下半部分仍是 K60 mainline 的原始说明；其中 K60 的
   “稳定锁屏/桌面”状态不代表 12S Pro。
-- 当前 `patches/xnu-12377/series` 新增到 0643（含 0626–0643）；
+- 当前 `patches/xnu-12377/series` 新增到 0644（含 0626–0644）；
   其中 0639 是已被 Test 38 证明无效的 `mkdir` 尝试，仅保留作历史记录。
+  0644 是 opt-in entitlement allow-list。真实 `libfirehose_kernel` 来自
+  libdispatch-4941bbbe 的 `firehose_buffer.c`（arm64e），在构建输出目录
+  替换五符号 stub，不提交二进制到仓库。
 - K60 mainline 仓库没有 12S Pro 设备代码，也没有实现 pitfall #94 的
   去 std-key 修复；详见 K60 主线复核文档。
